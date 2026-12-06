@@ -57,6 +57,17 @@ self.addEventListener('fetch', e => {
     );
     return;
   }
+  // CSS ของ Google Fonts (link stylesheet แบบ no-cors → opaque): network-first แล้ว fallback cache — เดิมตัวกรองด้านล่างส่งไปเครือข่ายเสมอ
+  // ออฟไลน์จึงไม่มีฟอนต์ (ไฟล์ฟอนต์จริงที่ fonts.gstatic.com ถูกแคชโดยกฎ cache-first ท้ายไฟล์อยู่แล้ว)
+  if (url.startsWith('https://fonts.googleapis.com/css')) {
+    e.respondWith(
+      fetch(e.request).then(res => {
+        if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(CDN_CACHE).then(c => c.put(e.request, copy)); }
+        return res;
+      }).catch(() => caches.open(CDN_CACHE).then(c => c.match(e.request)))
+    );
+    return;
+  }
   // Always network for Firebase, Gemini, APIs
   if (url.includes('firestore') || url.includes('googleapis') ||
       url.includes('generativelanguage') || url.includes('workers.dev') ||

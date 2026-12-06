@@ -4,6 +4,14 @@
 
 // --- NOTE: Firebase listeners set in module script above ---
 // --- State (defaults shown until Firebase loads) ---
+// อัตรา USD/THB สำรอง ใช้เฉพาะเมื่อยังไม่เคยดึงอัตราจริงได้เลย (เดิมกระจายเป็น || 33 หลายจุด และค่าตั้งต้น 34.5 ไม่ตรงกัน)
+const USDTHB_DEFAULT = 34.5;
+const USDTHB_KEY = 'folio_usdthb_last'; // { rate, date } อัตราล่าสุดที่ดึงสำเร็จ — เปิดแอปตอนออฟไลน์/API ล่มจะได้ไม่ถอยไปใช้ค่าตายตัว
+function usdThbCached() {
+  try { const o = JSON.parse(localStorage.getItem(USDTHB_KEY) || 'null'); if (o && o.rate > 0) return o.rate; } catch (e) {}
+  return USDTHB_DEFAULT;
+}
+function usdThbRate() { return state.usdThb > 0 ? state.usdThb : usdThbCached(); }
 const state = {
   holdings: [],
   sheetTotals: null,   // ยอดรวมจาก Portfolio Sheet (แหล่งข้อมูลจริง) — null = ยังไม่ sync
@@ -11,7 +19,7 @@ const state = {
   news: [],
   trades: [],
   aiLastUpdated: null,
-  usdThb: 34.5,
+  usdThb: usdThbCached(), // อัตราล่าสุดที่เคยดึงได้ (localStorage) → ถ้าไม่เคยดึงได้เลยใช้ USDTHB_DEFAULT
   budgetIncome: parseFloat(localStorage.getItem('folio_budgetIncome') || '0') || 0,
   budgetExpenses: [],
   budgetSavings: [],
@@ -27,7 +35,7 @@ const NAV_SHEET_DEFAULT = 'https://script.google.com/macros/s/AKfycbx7nhAqsew76a
 const PORTFOLIO_SHEET_DEFAULT = 'https://script.google.com/macros/s/AKfycbxKHbm-Ge9XTk5CRKstK1UEMhamsXpvWCAJCcEcnYqyLqEoXWgGXzg0ubzEJpZeIxo/exec';
 
 // --- Currency helpers: h.value always stores THB market value ---
-function fxRate(h) { return h.currency === 'USD' ? (state.usdThb || 33) : 1; }
+function fxRate(h) { return h.currency === 'USD' ? usdThbRate() : 1; }
 function valueThb(h) {
   // Portfolio Sheet = source of truth: ถ้า Sheet ส่ง Market Value มา ให้ใช้ค่านั้นตรง ๆ
   // (หน่วยลงทุนใน Firebase อาจไม่ตรงกับ Sheet ถ้าซื้อ/ขายแล้วไม่ได้แก้ในแอป)
@@ -122,8 +130,11 @@ async function fetchUsdThb() {
   try {
     const r = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
     const d = await r.json();
-    if (d.rates?.THB) state.usdThb = d.rates.THB;
-  } catch(e) {}
+    if (d.rates?.THB > 0) {
+      state.usdThb = d.rates.THB;
+      try { localStorage.setItem(USDTHB_KEY, JSON.stringify({ rate: d.rates.THB, date: todayISO() })); } catch (e) {}
+    }
+  } catch(e) { console.warn('ดึงอัตรา USD/THB ไม่สำเร็จ ใช้อัตราล่าสุดที่เก็บไว้ (' + usdThbRate() + '):', e && e.message); }
 }
 
 
@@ -188,8 +199,8 @@ function updatePortfolioSummary() {
   const fundHoldingsAll = state.holdings.filter(h => h.type === 'fund');
   const fundsLoaded = !!sheet || fundHoldingsAll.length === 0 || fundHoldingsAll.some(h => h.livePrice);
   const liveHoldings = state.holdings.filter(h => h.livePrice);
-  const liveValue = liveHoldings.reduce((s,h) => s + (h.currency==='USD' ? h.shares*h.livePrice*state.usdThb : h.shares*h.livePrice), 0);
-  const liveCost = liveHoldings.reduce((s,h) => s + h.shares*h.avgPrice*(h.currency==='USD'?state.usdThb:1), 0);
+  const liveValue = liveHoldings.reduce((s,h) => s + (h.currency==='USD' ? h.shares*h.livePrice*usdThbRate() : h.shares*h.livePrice), 0);
+  const liveCost = liveHoldings.reduce((s,h) => s + h.shares*h.avgPrice*(h.currency==='USD'?usdThbRate():1), 0);
   const pl = sheet ? sheet.totalPL : (fundsLoaded ? liveValue - liveCost : 0);
   const plBase = sheet ? sheet.totalCost : (fundsLoaded ? liveCost : cost);
   const plPct = plBase > 0 ? ((pl / plBase) * 100).toFixed(1) : 0;
@@ -1376,7 +1387,7 @@ async function addHolding() {
   const taxYearEl = document.getElementById('h-tax-year');
   const taxType = (type === 'fund' && taxTypeEl) ? taxTypeEl.value : '';
   const taxYear = (taxType === 'SSF' && taxYearEl && taxYearEl.value) ? parseInt(taxYearEl.value, 10) : null;
-  const data = { ticker, name, type, shares, avgPrice: price, currency, broker, fundRegion, taxType, taxYear, value: Math.round(shares * price * (currency === 'USD' ? (state.usdThb || 33) : 1)) };
+  const data = { ticker, name, type, shares, avgPrice: price, currency, broker, fundRegion, taxType, taxYear, value: Math.round(shares * price * (currency === 'USD' ? usdThbRate() : 1)) };
   const editId = document.getElementById('h-edit-id').value;
   const isEdit = editId && !editId.startsWith('__local__');
   // change/dca ไม่ได้อยู่ในฟอร์ม — ตั้งค่าเริ่มต้นเฉพาะตอนเพิ่มใหม่ ตอนแก้ไขห้ามทับค่าเดิม
@@ -1439,7 +1450,7 @@ async function syncHoldingFromTrade(type, asset, price, qty, direction, broker) 
       const newShares = parseFloat((h.shares + qty).toFixed(4));
       const newAvg = parseFloat(((h.avgPrice * h.shares + price * qty) / (h.shares + qty)).toFixed(4));
       await window.FB.update('holdings', h.id, { shares: newShares, avgPrice: newAvg });
-      const amountThb = h.currency === 'USD' ? price * qty * (state.usdThb || 33) : price * qty;
+      const amountThb = h.currency === 'USD' ? price * qty * usdThbRate() : price * qty;
       yoyAddBuy(amountThb);
     } else {
       // Reverse BUY: remove qty, recalc avg (reverse weighted avg)
@@ -1449,7 +1460,7 @@ async function syncHoldingFromTrade(type, asset, price, qty, direction, broker) 
         ? parseFloat(((h.avgPrice * h.shares - price * qty) / newShares).toFixed(4))
         : h.avgPrice;
       await window.FB.update('holdings', h.id, { shares: newShares, avgPrice: Math.max(0, newAvg) });
-      const amountThb = h.currency === 'USD' ? price * qty * (state.usdThb || 33) : price * qty;
+      const amountThb = h.currency === 'USD' ? price * qty * usdThbRate() : price * qty;
       yoyAddSell(amountThb);
     }
   } else if (type === 'SELL') {
@@ -1458,13 +1469,13 @@ async function syncHoldingFromTrade(type, asset, price, qty, direction, broker) 
       const newShares = parseFloat((h.shares - qty).toFixed(4));
       if (newShares < 0) return false;
       await window.FB.update('holdings', h.id, { shares: newShares });
-      const amountThb = h.currency === 'USD' ? price * qty * (state.usdThb || 33) : price * qty;
+      const amountThb = h.currency === 'USD' ? price * qty * usdThbRate() : price * qty;
       yoyAddSell(amountThb);
     } else {
       // Reverse SELL: add qty back
       const newShares = parseFloat((h.shares + qty).toFixed(4));
       await window.FB.update('holdings', h.id, { shares: newShares });
-      const amountThb = h.currency === 'USD' ? price * qty * (state.usdThb || 33) : price * qty;
+      const amountThb = h.currency === 'USD' ? price * qty * usdThbRate() : price * qty;
       yoyAddBuy(amountThb);
     }
   }
@@ -1480,7 +1491,7 @@ async function saveTrade() {
   const amount = amountEl ? parseFloat(amountEl.value) : NaN;
   const currency = document.getElementById('t-currency').value;
   // ช่อง "จำนวนเงิน" เป็น ฿ เสมอ — ถ้าราคาเป็น USD ต้องแปลงเป็น THB ก่อนหาร ไม่งั้น qty ผิด ~33 เท่า
-  const priceThb = currency === 'USD' ? price * (state.usdThb || 33) : price;
+  const priceThb = currency === 'USD' ? price * usdThbRate() : price;
   const qty = (price && amount) ? amount / priceThb : NaN;
   const dateRaw = document.getElementById('t-date').value;
   const broker = (document.getElementById('t-broker') ? document.getElementById('t-broker').value.trim() : '') || '';
@@ -1535,11 +1546,11 @@ function calcTradeQty() {
   if (!preview) return;
   const amount = amountEl ? parseFloat(amountEl.value) : NaN;
   const currency = document.getElementById('t-currency') ? document.getElementById('t-currency').value : 'THB';
-  const priceThb = currency === 'USD' ? price * (state.usdThb || 33) : price;
+  const priceThb = currency === 'USD' ? price * usdThbRate() : price;
   if (price > 0 && amount > 0) {
     const qty = amount / priceThb;
     preview.textContent = '= ' + qty.toLocaleString('th-TH', { maximumFractionDigits: 6 }) + ' หน่วย'
-      + (currency === 'USD' ? ' (rate ฿' + (state.usdThb || 33).toFixed(2) + '/$)' : '');
+      + (currency === 'USD' ? ' (rate ฿' + usdThbRate().toFixed(2) + '/$)' : '');
   } else {
     preview.textContent = '';
   }

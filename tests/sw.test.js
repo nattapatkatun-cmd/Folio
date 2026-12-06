@@ -55,6 +55,15 @@ test('Chart.js จาก cdnjs แคชได้แม้เป็น opaque re
   w.sandbox.__next = async () => { throw new Error('offline'); };
   assert.equal((await w.fetchEvt(u).responded).type, 'opaque');
 });
+test('CSS ของ Google Fonts: ออนไลน์ดึงใหม่และเก็บ (opaque ได้) · ออฟไลน์ใช้ของที่เก็บไว้', async () => {
+  const w = load(); const u = 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&display=swap';
+  w.sandbox.__next = async url => w.mkRes({ url, ok: false, type: 'opaque', status: 0, body: 'css' });
+  assert.equal((await w.fetchEvt(u).responded).body, 'css');
+  await new Promise(r => setTimeout(r, 0));
+  assert.ok(w.stores.get('folio-cdn').has(u));
+  w.sandbox.__next = async () => { throw new Error('offline'); };
+  assert.equal((await w.fetchEvt(u).responded).body, 'css');
+});
 test('activate: ลบแคชเก่า แต่เก็บแคช SDK (folio-cdn) และไฟล์ที่แชร์เข้ามา (folio-share)', async () => {
   const w = load();
   for (const n of ['folio-v11', 'folio-v12', 'folio-v13', 'folio-cdn', 'folio-share', 'other']) w.mkCache(n);

@@ -25,6 +25,7 @@
 If you get `SEC 401/403`, the key isn't subscribed to the V2 API yet. If `calendar` comes back with an empty `events`, the Forex Factory feed couldn't be reached.
 
 ## Notes
+- Only browser requests from `https://nattapatkatun-cmd.github.io` (and `localhost`) are allowed; other sites get `403 origin not allowed`. Opening a URL directly (no `Origin` header) still works for the tests above. If the app moves to another domain, add it to `ALLOWED_ORIGINS`
 - Responses are cached at the Cloudflare edge (macro 15 min, chart 1 hr, calendar 1 hr, NAV 3 hr, fund search 7 days) to avoid hitting Yahoo/SEC too often
-- Fed and กนง. meeting dates live in the app (`SG_CB_EVENTS` in index.html). They need updating at the start of each year from federalreserve.gov and bot.or.th
+- Fed and กนง. meeting dates live in the app (`SG_CB_EVENTS` in `js/signals.js`). They need updating at the start of each year from federalreserve.gov and bot.or.th
 - The Forex Factory feed is unofficial and could change or disappear at any time

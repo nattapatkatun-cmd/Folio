@@ -999,7 +999,7 @@ async function p17ReviewRun() {
     src = 'Firebase';
     state.holdings.forEach(function(h) {
       var price = h.livePrice || h.avgPrice || 0;
-      var valThb = (h.currency === 'USD') ? h.shares*price*(state.usdThb||33) : h.shares*price;
+      var valThb = (h.currency === 'USD') ? h.shares*price*usdThbRate() : h.shares*price;
       positions.push({ asset: h.ticker || h.name, val: valThb, driftPct: null, buyScore: null });
     });
     totalVal = positions.reduce(function(s,p){ return s+p.val; }, 0);
