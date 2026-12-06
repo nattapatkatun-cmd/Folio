@@ -30,36 +30,60 @@ const MACRO = [
   { key: 'BRENT',  syms: ['BZ=F'] },
 ];
 
+// เว็บที่อนุญาตให้เรียก proxy นี้จากเบราว์เซอร์ (เดิมเปิด * ให้ทุกเว็บใช้ quota ของ SEC_KEY ได้)
+// คำขอที่ไม่มี Origin (เปิด URL ตรงในเบราว์เซอร์/ทดสอบตาม README) ยังผ่าน — กันได้เฉพาะเว็บอื่นที่เรียกผ่านเบราว์เซอร์
+const ALLOWED_ORIGINS = ['https://nattapatkatun-cmd.github.io'];
+const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+function originAllowed(o) { return !o || ALLOWED_ORIGINS.includes(o) || LOCAL_ORIGIN.test(o); }
+
 export default {
   async fetch(req, env, ctx) {
-    const h = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
+    const origin = req.headers.get('Origin') || '';
+    if (!originAllowed(origin)) {
+      return new Response(JSON.stringify({ error: 'origin not allowed' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+    }
+    // ใส่ header CORS ทีหลัง (response จาก edge cache อาจมาจากคำขอของ origin อื่น)
+    const res = await handle(req, env, ctx);
+    const out = new Response(res.body, res);
+    out.headers.set('Access-Control-Allow-Origin', origin || ALLOWED_ORIGINS[0]);
+    out.headers.set('Vary', 'Origin');
+    return out;
+  },
+};
+
+async function handle(req, env, ctx) {
+    const h = { 'Content-Type': 'application/json' };
     const j = (o, ttl) => new Response(JSON.stringify(o), {
       headers: ttl ? { ...h, 'Cache-Control': 'public, max-age=' + ttl } : h,
     });
-    if (req.method === 'OPTIONS') return new Response(null, { headers: h });
+    if (req.method === 'OPTIONS') return new Response(null, { headers: { 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Max-Age': '86400' } });
     const p = new URL(req.url).searchParams;
     const SEC_KEY = env && env.SEC_KEY ? String(env.SEC_KEY).trim() : '';  // ตัดช่องว่าง/ขึ้นบรรทัดที่ติดมาตอนวาง
     const secHeaders = { accept: 'application/json', 'Ocp-Apim-Subscription-Key': SEC_KEY || '' };
 
     // ─── เดิม: ราคาล่าสุด ───
     if (p.get('ticker')) {
-      try {
+      // แคช 60 วินาที — เปิดหลายแท็บ/รีเฟรชถี่ไม่ยิง Yahoo ซ้ำ (รูปแบบ response เดิม)
+      return cached(req, ctx, 60, async () => {
         const url = YH + encodeURIComponent(p.get('ticker')) + '?interval=1d&range=2d';
         const r = await fetch(url, { headers: UA });
         const d = await r.json();
         const m = d && d.chart && d.chart.result && d.chart.result[0] && d.chart.result[0].meta;
-        if (!m) return j({ error: 'no data' });
+        if (!m) return { error: 'no data' };
         const price = m.regularMarketPrice;
         const prev = m.previousClose || m.chartPreviousClose;
-        return j({ price: price, change: parseFloat(((price - prev) / prev * 100).toFixed(2)), prev: prev });
-      } catch (e) { return j({ error: e.message }); }
+        // prev ไม่มี/เป็น 0 → change = null (เดิมได้ NaN/Infinity)
+        return { price: price, change: prev ? parseFloat(((price - prev) / prev * 100).toFixed(2)) : null, prev: prev };
+      }, j);
     }
 
     // ─── เดิม: NAV วันเดียว (SEC V1) ───
     if (p.get('nav_proj') && p.get('nav_date')) {
       if (!SEC_KEY) return j({ error: 'SEC_KEY secret not set' });
+      // กันต่อ path แปลก ๆ (เช่น ../) เข้า URL ของ SEC ที่แนบ key ไปด้วย
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(p.get('nav_date'))) return j({ error: 'nav_date must be YYYY-MM-DD' });
       try {
-        const url = 'https://api.sec.or.th/FundDailyInfo/' + p.get('nav_proj') + '/dailynav/' + p.get('nav_date');
+        const url = 'https://api.sec.or.th/FundDailyInfo/' + encodeURIComponent(p.get('nav_proj')) + '/dailynav/' + p.get('nav_date');
         const r = await fetch(url, { headers: secHeaders });
         if (r.status === 204) return j({ error: 'no NAV', status: 204, proj: p.get('nav_proj'), date: p.get('nav_date') });
         if (r.status === 401) return j({ error: 'invalid key', status: 401 });
@@ -232,8 +256,7 @@ export default {
     }
 
     return j({ error: 'unknown route' });
-  },
-};
+}
 
 // Yahoo chart → { symbol, currency, t[], c[], price, marketTime, div[] }
 async function yahooSeries(sym, range, withDiv) {

@@ -1,0 +1,18 @@
+# รันเทสต์ Node (ไม่มี dependency) ทุก push และ PR — กันโค้ดพังก่อน merge ขึ้น GitHub Pages
+name: test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Worker syntax check
+        run: node --input-type=module --check < worker/folio-proxy.js

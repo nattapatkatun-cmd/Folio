@@ -133,6 +133,17 @@ function sgSpark(arr, tone) {
 const SG_CB_EVENTS = [
   { date: '2026-12-09T14:00:00-05:00', title: 'Fed ประกาศดอกเบี้ย (FOMC)', country: 'USD', impact: 'High', cb: 'fed' },
   { date: '2026-12-23T00:00:00+07:00', title: 'กนง. ประชุมนโยบายการเงิน (ประกาศผลระหว่างวัน)', country: 'THB', impact: 'High', cb: 'bot', allDay: true },
+  // Fed 2027 ตามตารางที่ Fed ปรับใหม่ 12 พ.ย. 2026 (ยังเป็น tentative จนยืนยันในการประชุมก่อนหน้า): 7 ครั้งที่ประกาศดอกเบี้ย
+  // ไม่ใส่ 26–27 ต.ค. เพราะเป็นประชุมเรื่องกลยุทธ์ ไม่มีการประกาศดอกเบี้ย · ไม่มีประชุม ธ.ค. 2027 (เลื่อนมา 16–17 พ.ย.)
+  // เวลา: 14:00 นิวยอร์ก — EST (-05:00) ม.ค./พ.ย., EDT (-04:00) 14 มี.ค.–7 พ.ย. 2027
+  { date: '2027-01-27T14:00:00-05:00', title: 'Fed ประกาศดอกเบี้ย (FOMC)', country: 'USD', impact: 'High', cb: 'fed' },
+  { date: '2027-03-17T14:00:00-04:00', title: 'Fed ประกาศดอกเบี้ย (FOMC)', country: 'USD', impact: 'High', cb: 'fed' },
+  { date: '2027-04-28T14:00:00-04:00', title: 'Fed ประกาศดอกเบี้ย (FOMC)', country: 'USD', impact: 'High', cb: 'fed' },
+  { date: '2027-06-09T14:00:00-04:00', title: 'Fed ประกาศดอกเบี้ย (FOMC)', country: 'USD', impact: 'High', cb: 'fed' },
+  { date: '2027-07-28T14:00:00-04:00', title: 'Fed ประกาศดอกเบี้ย (FOMC)', country: 'USD', impact: 'High', cb: 'fed' },
+  { date: '2027-09-15T14:00:00-04:00', title: 'Fed ประกาศดอกเบี้ย (FOMC)', country: 'USD', impact: 'High', cb: 'fed' },
+  { date: '2027-11-17T14:00:00-05:00', title: 'Fed ประกาศดอกเบี้ย (FOMC)', country: 'USD', impact: 'High', cb: 'fed' },
+  // TODO: กนง. 2027 ยังไม่ได้ใส่ — ตรวจวันจาก bot.or.th (หน้า "การประชุม กนง.") ก่อน ดู docs/ROADMAP.md
 ];
 const SG_CAL_HIGH_ONLY = ['EUR', 'CNY', 'JPY', 'GBP'];
 window._sgCalendar = [];

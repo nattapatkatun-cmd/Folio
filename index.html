@@ -126,7 +126,7 @@ async function savePortfolioSnapshot() {
     await FB.setDoc('portfolioSnapshots', today, {
       date: today, totalValue, totalCost, snapshotCost,
       baseValue: snap && typeof snap.baseValue === 'number' ? snap.baseValue : null,
-      usdThb: state.usdThb || 33
+      usdThb: usdThbRate()
     });
     localStorage.setItem(lastKey, today);
   } catch(e) { /* silent -- non-critical */ }
