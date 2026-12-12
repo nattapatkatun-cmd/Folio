@@ -109,21 +109,28 @@ function mdLiteToHtml(text) {
 // Gemini helper: v1beta + x-goog-api-key header (works for all key formats)
 // กันปัญหา "AI สรุปไม่ครบ / error กลางคัน" ไว้ที่จุดเดียว ทุกฟีเจอร์ได้ผลเหมือนกัน:
 //  1) Gemini 2.5 Flash นับ token ที่ใช้ "คิด" รวมใน maxOutputTokens → คำตอบโดนตัด/ว่าง
-//     ถ้าผู้เรียกไม่ได้กำหนด thinkingConfig: จำกัดงบคิด แล้วบวกเพิ่มให้ maxOutputTokens เท่ากัน
+//     ถ้าผู้เรียกไม่ได้กำหนด thinkingConfig: ตั้งระดับคิดเป็น low แล้วบวกเพิ่มให้ maxOutputTokens
 //  2) คำตอบที่ใช้ google_search มักมาหลายท่อน (parts) → รวมทุกท่อนเป็นท่อนเดียว
 //     (โค้ดเดิมหลายจุดอ่านแค่ parts[0] จึงได้ข้อความครึ่งเดียว)
 //  3) ตั้งเวลารอ 90 วิ — ไม่ให้ปุ่มหมุนค้าง
 //  4) เน็ตหลุด / 500 / 502 / 504 → ลองใหม่อัตโนมัติ
 //  5) ถูกตัดเพราะ MAX_TOKENS หรือได้คำตอบว่าง → ลองใหม่ 1 ครั้งด้วยเพดานที่สูงขึ้น
-const GEMINI_THINK_BUDGET = 1024;
+// Gemini 3 ใช้ thinkingLevel (ไม่ใช่ thinkingBudget) — ถ้าไม่ระบุ ระบบใช้ระดับ high ทำให้ token แรกช้า
+// ทุกคำขอจึงตั้ง "low" · ห้ามส่ง thinkingBudget คู่กับ thinkingLevel (Google ตอบ 400) → geminiPrepBody ตัด thinkingBudget ทิ้งให้เอง
+const GEMINI_THINK_LEVEL = 'low';
+const GEMINI_THINK_HEADROOM = 1024; // เผื่อ token ที่ใช้คิดให้ maxOutputTokens (ตามเดิม)
 const GEMINI_TIMEOUT_MS = 90000;
 
 function geminiPrepBody(body) {
   const b = JSON.parse(JSON.stringify(body || {}));
   const gc = b.generationConfig = b.generationConfig || {};
-  if (!gc.thinkingConfig) {
-    gc.thinkingConfig = { thinkingBudget: GEMINI_THINK_BUDGET };
-    if (gc.maxOutputTokens) gc.maxOutputTokens += GEMINI_THINK_BUDGET;
+  const tc = gc.thinkingConfig;
+  if (!tc) {
+    gc.thinkingConfig = { thinkingLevel: GEMINI_THINK_LEVEL };
+    if (gc.maxOutputTokens) gc.maxOutputTokens += GEMINI_THINK_HEADROOM;
+  } else {
+    delete tc.thinkingBudget;                 // Gemini 3: ห้ามคู่กับ thinkingLevel
+    if (!tc.thinkingLevel) tc.thinkingLevel = GEMINI_THINK_LEVEL;
   }
   return b;
 }
@@ -803,7 +810,7 @@ var prompt = promptLines.join('\n');
     var d = await callGemini({
       contents: [{ parts: [{ text: prompt }] }],
       tools: [{ google_search: {} }],
-      generationConfig: { maxOutputTokens: 6000, thinkingConfig: { thinkingBudget: 0 } }
+      generationConfig: { maxOutputTokens: 6000, thinkingConfig: { thinkingLevel: 'low' } }
     });
     var text = '';
     var finishReason = (d.candidates && d.candidates[0]) ? d.candidates[0].finishReason : '';
@@ -2201,7 +2208,7 @@ ${lockedNames.length ? '\nLOCKED (SSF/RMF ห้ามแนะนำขาย/�
 {"summary":"ภาพรวม 1 ประโยค","actions":[{"asset":"ชื่อจริง","action":"ซื้อ/ลด/ถือ","amountThb":NUMBER,"priority":1,"reason":"เหตุผลสั้น ไม่เกิน 15 คำ","source":"sheet"}]}`;
 
   try {
-    const data = await callGemini({ contents:[{parts:[{text:prompt}]}], generationConfig:{maxOutputTokens:3000,temperature:0.3,thinkingConfig:{thinkingBudget:0}} });
+    const data = await callGemini({ contents:[{parts:[{text:prompt}]}], generationConfig:{maxOutputTokens:3000,temperature:0.3,thinkingConfig:{thinkingLevel:'low'}} });
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const finishReason = data.candidates?.[0]?.finishReason || '';
     let parsed = safeParseJSON(text);
