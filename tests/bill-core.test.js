@@ -230,3 +230,38 @@ test('index.html/js: ไม่มีสำเนาของฟังก์ช�
   assert.ok(core > 0 && core < html.indexOf('<script src="js/portfolio.js"></script>'));
   assert.ok(fs.readFileSync(path.join(root, 'sw.js'), 'utf8').includes("'/Folio/js/bill-core.js'"));
 });
+
+// ─── เลข 4 หลักท้ายของบัตร (ห้ามเก็บเลขบัตรเต็ม) ───
+test('billValidLast4: รับเฉพาะตัวเลข 4 ตัวพอดี', () => {
+  assert.equal(C.billValidLast4('1234'), '1234');
+  assert.equal(C.billValidLast4(' 0007 '), '0007');
+  assert.equal(C.billValidLast4('123'), '');
+  assert.equal(C.billValidLast4('12345'), '');
+  assert.equal(C.billValidLast4('12a4'), '');
+  assert.equal(C.billValidLast4(null), '');
+});
+
+test('billStripLongDigits: ตัดเลขบัตรเต็มทิ้ง แต่เว้นชื่อบัตรและเลข 4 ตัวไว้', () => {
+  assert.equal(C.billStripLongDigits('KTC 1234'), 'KTC 1234');                       // เลข 4 ตัวยังอยู่
+  assert.equal(C.billStripLongDigits('KTC 4111 1111 1111 1234'), 'KTC');            // เลขเต็มถูกตัด
+  assert.equal(C.billStripLongDigits('UOB 4111-1111-1111-1234 (VISA)'), 'UOB (VISA)');
+  assert.equal(C.billStripLongDigits('ttb 12345'), 'ttb');
+});
+
+test('billLast4From: เอาค่าที่ AI แยกมาก่อน ไม่มีค่อยดูชื่อ และไม่เก็บเลขเต็ม', () => {
+  assert.equal(C.billLast4From('KTC', '5678'), '5678');                             // ค่าที่แยกมาชนะ
+  assert.equal(C.billLast4From('KTC 1234', ''), '1234');                            // จากชื่อ
+  assert.equal(C.billLast4From('KTC 1234', 'abc'), '1234');                         // ค่าแยกมาไม่ถูกต้อง → ใช้ชื่อ
+  assert.equal(C.billLast4From('4111 1111 1111 1234', ''), '1234');                 // เลขเต็มในช่องบัตร → ได้แค่ 4 ตัวท้าย
+  assert.equal(C.billLast4From('KTC', ''), '');
+});
+
+test('billCardByLast4: ตรงบัตรเดียว / เลขซ้ำหลายใบ (ไม่เลือกเอง) / ไม่มีตรง', () => {
+  const list = ['KTC', 'UOB', 'ttb'];
+  const m = { KTC: '1234', UOB: '1234', ttb: '9999' };
+  assert.deepEqual(C.billCardByLast4(list, m, '9999'), { card: 'ttb' });
+  assert.deepEqual(C.billCardByLast4(list, m, '1234'), { ambiguous: true });
+  assert.equal(C.billCardByLast4(list, m, '0000'), null);
+  assert.equal(C.billCardByLast4(list, m, ''), null);
+  assert.equal(C.billCardByLast4(list, {}, '9999'), null);
+});

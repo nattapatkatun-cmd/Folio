@@ -1051,10 +1051,11 @@ service cloud.firestore {
         <input class="form-input" id="billOwnerNames" placeholder="เช่น ณัฐพัฒน์, NATTAPAT" onchange="billSaveOwner(this.value)">
       </div>
       <div class="form-group" style="margin-top:10px;">
-        <label class="form-label">บัตรเครดิตของคุณ (ใส่เลข 4 ตัวท้ายช่วยให้ AI จับคู่แม่นขึ้น)</label>
+        <label class="form-label">บัตรเครดิตของคุณ (ใส่เลข 4 ตัวท้ายช่วยให้ AI จับคู่แม่นขึ้น — เก็บเฉพาะ 4 ตัว)</label>
         <div id="billCardChips" style="display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px;"></div>
         <div style="display:flex;gap:6px;">
-          <input class="form-input" id="billCardNew" placeholder="เช่น KTC 1234" style="flex:1;min-width:0;" onkeydown="if(event.key==='Enter')billAddCardFromInput()">
+          <input class="form-input" id="billCardNew" placeholder="ชื่อบัตร เช่น KTC" style="flex:1;min-width:0;" onkeydown="if(event.key==='Enter')billAddCardFromInput()">
+          <input class="form-input" id="billCardNewLast4" inputmode="numeric" maxlength="4" placeholder="เลขท้าย 4 ตัว" style="width:110px;flex:none;min-width:0;" onkeydown="if(event.key==='Enter')billAddCardFromInput()">
           <button class="btn-primary" style="flex:none;padding:8px 14px;font-size:12px;" onclick="billAddCardFromInput()">+ เพิ่มบัตร</button>
         </div>
         <div style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:11.5px;color:var(--text2);flex-wrap:wrap;">

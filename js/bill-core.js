@@ -271,4 +271,26 @@ function billCsvRecords(rows) {
   return { records, skipped, error: '' };
 }
 
-if (typeof module !== 'undefined') module.exports = { billParseCsv, billCsvDate, billCsvNum, billCsvRecords, BILL_PAY, isoFromDate, todayISO, billOffsetCat, billRwIso, billRwCycle, billRwDue, billRwAutoTags, billRwTags, billRwActive, billRwMatch, billRwEarn, billAmtThb, billRefKey, billAddMonths, billInPeriod, billTotals, billIsoAdd, billInstDate, billSubStep, billSubDate, billSubDueCount, billNormDate, BILL_NON_SPEND, BILL_RW_TAGS, BILL_RW_RX };
+// ─── เลข 4 หลักท้ายของบัตร: เก็บเฉพาะ 4 หลัก ห้ามเก็บเลขบัตรเต็ม ───
+// ค่าที่ถูกต้อง = ตัวเลข 4 ตัวพอดี ไม่ใช่ = '' (ไม่มี)
+function billValidLast4(v) { const s = String(v == null ? '' : v).trim(); return /^\d{4}$/.test(s) ? s : ''; }
+// ตัดเลขยาว 5 หลักขึ้นไป (รวมช่องว่าง/ขีดคั่น) ออกจากข้อความ กันเลขบัตรเต็มหลุดเข้าชื่อบัตร
+function billStripLongDigits(raw) { return String(raw || '').replace(/(?:\d[\s-]?){5,}/g, ' ').replace(/\s+/g, ' ').trim(); }
+// เลข 4 หลักที่ใช้จับคู่: ค่าที่ AI แยกมาโดยเฉพาะ ก่อน ถ้าไม่มีค่อยดูเลข 4 หลักท้ายในชื่อ
+function billLast4From(raw, explicit) {
+  const e = billValidLast4(explicit);
+  if (e) return e;
+  // ตัดช่องว่าง/ขีดก่อน เพื่อให้เลขบัตรที่แบ่งเป็นกลุ่ม (4111 1111 1111 1234) ได้ 4 ตัวท้ายจริง — ไม่ได้เก็บเลขเต็ม
+  const m = String(raw || '').replace(/[\s-]+/g, '').match(/\d{4}(?!.*\d)/);
+  return m ? m[0] : '';
+}
+// จับคู่บัตรจากเลข 4 หลัก: { card } = ตรงบัตรเดียว · { ambiguous: true } = เลขซ้ำหลายใบ (ห้ามเลือกเอง) · null = ไม่มีบัตรตรง
+function billCardByLast4(list, last4Map, last4) {
+  if (!last4) return null;
+  const hits = (list || []).filter(c => (last4Map || {})[c] === last4);
+  if (hits.length === 1) return { card: hits[0] };
+  if (hits.length > 1) return { ambiguous: true };
+  return null;
+}
+
+if (typeof module !== 'undefined') module.exports = { billParseCsv, billCsvDate, billCsvNum, billCsvRecords, BILL_PAY, isoFromDate, todayISO, billOffsetCat, billRwIso, billRwCycle, billRwDue, billRwAutoTags, billRwTags, billRwActive, billRwMatch, billRwEarn, billAmtThb, billRefKey, billAddMonths, billInPeriod, billTotals, billIsoAdd, billInstDate, billSubStep, billSubDate, billSubDueCount, billNormDate, BILL_NON_SPEND, BILL_RW_TAGS, BILL_RW_RX, billValidLast4, billStripLongDigits, billLast4From, billCardByLast4 };
