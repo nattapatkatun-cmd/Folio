@@ -148,7 +148,7 @@ async function callGemini(body) {
   let netRetries = 0, truncRetried = false;
   for (let attempt = 0; attempt < keys.length * 2 + 3; attempt++) {
     const key = getActiveKey('GEMINI');
-    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent';
     const headers = { 'Content-Type': 'application/json', 'x-goog-api-key': key };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), GEMINI_TIMEOUT_MS);
