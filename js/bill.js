@@ -1578,7 +1578,7 @@ async function billAskGemini(parts) {
     generationConfig: {
       temperature: 0, maxOutputTokens: 4096,
       responseMimeType: 'application/json', responseSchema: billSchema(),
-      thinkingConfig: { thinkingBudget: 0 }
+      thinkingConfig: { thinkingLevel: 'low' }
     }
   });
   const txt = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
