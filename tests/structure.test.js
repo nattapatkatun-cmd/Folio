@@ -40,3 +40,10 @@ test('rewards.js โหลดก่อน bill.js: ต้องไม่มี�
   const bad = read('js/rewards.js').split('\n').filter(l => /^[^\s\/}\])]/.test(l) && !/^(function|async function|const|let|var) /.test(l));
   assert.deepEqual(bad, [], 'โค้ดระดับบนสุดใน rewards.js: ' + bad.join(' | '));
 });
+test('เฟส 7: listener ของข้อมูลเริ่มหลังล็อกอินเท่านั้น (tryAttachListeners ตรวจ authUser) และมีหน้าเข้าสู่ระบบ', () => {
+  assert.ok(/import \{[^}]*getAuth[^}]*\} from 'https:\/\/www\.gstatic\.com\/firebasejs\/10\.12\.0\/firebase-auth\.js'/.test(html), 'ต้อง import firebase-auth จาก CDN เวอร์ชันเดียวกับ SDK อื่น');
+  const fn = (html.match(/function tryAttachListeners\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  assert.ok(fn.includes('!authUser') && fn.includes('listenersAttached = true') && fn.includes('attachFirebaseListeners()'), 'tryAttachListeners ต้องเช็ค authUser และเรียก attach ครั้งเดียว');
+  assert.ok(!/^\s*attachFirebaseListeners\(\);/m.test(html.replace(fn, '')), 'ห้ามเรียก attachFirebaseListeners ตรง ๆ นอกจาก tryAttachListeners');
+  assert.ok(html.includes('id="loginGate"') && html.includes('window.FBAuth'), 'ต้องมีหน้าเข้าสู่ระบบและ window.FBAuth');
+});

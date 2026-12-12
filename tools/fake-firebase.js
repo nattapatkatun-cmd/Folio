@@ -35,11 +35,24 @@ export const getDocFromCache = ref => S.docs[ref.path] ? Promise.resolve(snapOf(
 export const getDocs = c => Promise.resolve(colSnap(c.path));
 export const onSnapshot = (c, cb) => { (S.listeners[c.path] = S.listeners[c.path] || []).push(cb); setTimeout(() => cb(colSnap(c.path)), 0); return () => {}; };
 `;
+// Firebase Auth จำลอง: สถานะล็อกอินอยู่ที่ window.__auth.user (null = ยังไม่ล็อกอิน) · signInWithPopup = ตั้ง user เป็น window.__auth.nextUser
+const AUTH = `
+const A = window.__auth = window.__auth || { user: null, nextUser: { uid: 'test-uid', email: 'test@example.com' }, subs: [] };
+export const getAuth = app => ({ app });
+export const GoogleAuthProvider = function () { this.setCustomParameters = () => {}; };
+export const onAuthStateChanged = (auth, cb) => { A.subs.push(cb); setTimeout(() => cb(A.user), 0); return () => {}; };
+export const signInWithPopup = async () => { A.user = A.nextUser; A.subs.forEach(cb => cb(A.user)); return { user: A.user }; };
+export const signInWithRedirect = async () => {};
+export const getRedirectResult = async () => null;
+export const signOut = async () => { A.user = null; A.subs.forEach(cb => cb(null)); };
+`;
 exports.install = async function (ctx, initialDocs) {
   await ctx.addInitScript(d => { window.__fs = { docs: d || {}, offline: false, log: [], listeners: {}, failNext: null }; }, initialDocs || {});
+  // ค่าเริ่มต้น = ล็อกอินแล้ว (ไม่ให้หน้าเข้าสู่ระบบบังเทสต์ UI เดิม) · เทสต์ล็อกอินตั้ง window.__auth ใหม่เองหลังเรียก install
+  await ctx.addInitScript(() => { window.__auth = { user: { uid: 'test-uid', email: 'test@example.com' }, nextUser: { uid: 'test-uid', email: 'test@example.com' }, subs: [] }; });
   await ctx.route('https://www.gstatic.com/firebasejs/**', r => {
     const u = r.request().url();
-    const body = u.includes('firebase-app') ? APP : u.includes('firebase-firestore') ? FS : '';
+    const body = u.includes('firebase-app') ? APP : u.includes('firebase-firestore') ? FS : u.includes('firebase-auth') ? AUTH : '';
     r.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body });
   });
 };

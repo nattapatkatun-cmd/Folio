@@ -17,6 +17,7 @@
 <!-- Firebase -->
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, getDoc, getDocFromCache, getDocs, deleteDoc, updateDoc, onSnapshot, serverTimestamp, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -40,6 +41,55 @@ try {
   db = getFirestore(app);
 }
 const UID = 'nattapat';
+
+// --- เฟส 7: ล็อกอิน Google ---
+// ยังไม่ผูก rules กับ uid (ทำหลังล็อกอินขึ้นจริงและรู้ UID แล้ว) — ข้อมูลยังอยู่ที่ users/nattapat/... เหมือนเดิม
+// ส่วนนี้บังคับแค่ว่า "ต้องล็อกอินก่อนแอปจะโหลดข้อมูล" (listener เริ่มหลังมี user เท่านั้น)
+const auth = getAuth(app);
+let authUser = null, authResolved = false, wasSignedIn = false, listenersAttached = false;
+function authErr(msg) { const el = document.getElementById('loginErr'); if (el) el.textContent = msg || ''; }
+function setAuthUi() {
+  const gate = document.getElementById('loginGate');
+  const btn = document.getElementById('authBtn');
+  if (gate) gate.hidden = !(authResolved && !authUser);
+  if (btn) { btn.hidden = !authUser; btn.title = authUser ? (authUser.email || authUser.displayName || 'ออกจากระบบ') : ''; }
+}
+async function folioSignIn() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  authErr('');
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (e) {
+    // มือถือ/PWA บางตัวบล็อก popup → ใช้หน้าเปลี่ยนเส้นทางแทน
+    if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) {
+      try { await signInWithRedirect(auth, provider); return; } catch (e2) { e = e2; }
+    }
+    if (e && e.code === 'auth/popup-closed-by-user') return;
+    console.error('Google sign-in failed:', e);
+    authErr('เข้าสู่ระบบไม่สำเร็จ: ' + ((e && (e.code || e.message)) || e));
+  }
+}
+window.FBAuth = {
+  signIn: folioSignIn,
+  signOut: () => signOut(auth),
+  user: () => authUser,
+};
+// กลับมาจากหน้า redirect ของ Google (ถ้ามี) — ไม่มีก็ได้ null
+getRedirectResult(auth).catch(e => { console.error('redirect sign-in failed:', e); authErr('เข้าสู่ระบบไม่สำเร็จ: ' + ((e && (e.code || e.message)) || e)); });
+function tryAttachListeners() {
+  if (listenersAttached || !window._folioReady || !authUser) return;
+  listenersAttached = true;
+  attachFirebaseListeners();
+}
+onAuthStateChanged(auth, user => {
+  authUser = user;
+  authResolved = true;
+  if (!user && wasSignedIn) { location.reload(); return; } // ออกจากระบบ → โหลดหน้าใหม่ให้ state/listener ล้างตาม
+  if (user) { wasSignedIn = true; authErr(''); }
+  setAuthUi();
+  tryAttachListeners();
+});
 
 // --- Firebase Helpers ---
 // เฟส 6a: คำสั่งเขียน (add/put/update/del/setDoc/replace) "ไม่รอ server ack" — Firestore เขียนลง cache ในเครื่องทันที (listener เห็นของใหม่ทันที)
@@ -194,15 +244,18 @@ window.savePortfolioSnapshot = savePortfolioSnapshot;
 window.loadSnapshotHistory   = loadSnapshotHistory;
 window.snapshotDaysAgo       = snapshotDaysAgo;
 
-// Wait for startApp to finish init (it sets up state), then attach listeners
-if (window._folioReady) {
-  attachFirebaseListeners();
-} else {
-  window.addEventListener('folio-ready', attachFirebaseListeners);
-}
+// รอทั้ง startApp (folio-ready) และการล็อกอิน แล้วค่อยเริ่ม listener (ครั้งเดียว)
+window.addEventListener('folio-ready', tryAttachListeners);
+if (window._folioReady) tryAttachListeners();
 </script>
 </head>
 <body>
+<div class="login-gate" id="loginGate" hidden>
+  <div class="lg-logo">folio<em>.</em></div>
+  <div class="lg-sub">ความมั่งคั่งของคุณ</div>
+  <button class="lg-btn" onclick="FBAuth.signIn()">เข้าสู่ระบบด้วย Google</button>
+  <div class="lg-err" id="loginErr"></div>
+</div>
 <div class="app">
 
   <!-- Top Bar -->
@@ -215,6 +268,7 @@ if (window._folioReady) {
       <button class="nav-btn" data-group="settings" onclick="navGo('settings')">⚙️ ตั้งค่า</button>
     </nav>
     <div class="topbar-right">
+      <button class="auth-btn" id="authBtn" hidden onclick="if(confirm('ออกจากระบบ?'))FBAuth.signOut()">ออก</button>
       <span class="offline-badge" id="offlineBadge" style="display:none;" title="ไม่มีอินเทอร์เน็ต — รายการที่บันทึกจะเก็บในเครื่องและซิงก์ให้เองเมื่อกลับมาออนไลน์">📴 ออฟไลน์</span>
       <span class="date-badge" id="dateDisplay"></span>
       <div class="action-menu-wrap" id="actionMenuWrap">
