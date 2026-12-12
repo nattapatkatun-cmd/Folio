@@ -66,9 +66,9 @@ test('CSS ของ Google Fonts: ออนไลน์ดึงใหม่แ�
 });
 test('activate: ลบแคชเก่า แต่เก็บแคช SDK (folio-cdn) และไฟล์ที่แชร์เข้ามา (folio-share)', async () => {
   const w = load();
-  for (const n of ['folio-v11', 'folio-v12', 'folio-v13', 'folio-cdn', 'folio-share', 'other']) w.mkCache(n);
+  for (const n of ['folio-v11', 'folio-v12', 'folio-v13', 'folio-v14', 'folio-cdn', 'folio-share', 'other']) w.mkCache(n);
   const e = { waitUntil(p) { this.p = p; } }; w.handlers.activate(e); await e.p;
-  assert.deepEqual([...w.stores.keys()].sort(), ['folio-cdn', 'folio-share', 'folio-v13']);
+  assert.deepEqual([...w.stores.keys()].sort(), ['folio-cdn', 'folio-share', 'folio-v14']);
 });
 test('หน้าแอป (navigate) ออฟไลน์ → ใช้ shell ที่แคชไว้ รวมถึง URL ที่มี query (?share-target=1)', async () => {
   const w = load();
