@@ -164,6 +164,7 @@ async function aihAsk(display, extra, meta) {
     const gm = d.candidates && d.candidates[0] && d.candidates[0].groundingMetadata;
     const sources = ((gm && gm.groundingChunks) || []).map(c => c.web).filter(Boolean).slice(0, 5).map(w => ({ uri: w.uri, title: w.title || w.uri }));
     const msg = { role: 'model', text, sources, t: Date.now() };
+    if (d._searchSkipped) msg.note = 'หมายเหตุ: รอบนี้ไม่ได้ค้นข้อมูลล่าสุดจากเว็บ (โควตาค้นหาเต็มชั่วคราว) คำตอบอิงข้อมูลในแอปและความรู้เดิมเท่านั้น';
     if (meta && meta.budget) msg.check = aihCheckBudget(text, meta.budget);
     aihThread.push(msg);
   } catch (e) {
@@ -223,6 +224,7 @@ function aihRender(scroll) {
     }
     let foot = '';
     if (m.check && !m.check.ok) foot += '<div class="sg-note">⚠️ ยอดรวมในตาราง ' + aihFmt(m.check.sum) + ' ไม่ตรงกับงบ — ตรวจตัวเลขก่อนซื้อ หรือพิมพ์ "ช่วยปรับยอดให้ตรงงบ"</div>';
+    if (m.note) foot += '<div class="sg-note">' + esc(m.note) + '</div>';
     if (m.sources && m.sources.length) foot += '<div class="aih-src">แหล่งข่าว: ' + m.sources.map(s => '<a href="' + esc(s.uri) + '" target="_blank" rel="noopener">' + esc(s.title) + '</a>').join(' · ') + '</div>';
     foot += '<div class="aih-time">' + esc(time) + ' · ความเห็นประกอบ ไม่ใช่คำแนะนำการลงทุน</div>';
     return '<div class="aih-msg aih-ai"><div class="aih-bubble">' + mdLiteToHtml(m.text) + foot + '</div></div>';

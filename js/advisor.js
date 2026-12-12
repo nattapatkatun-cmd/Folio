@@ -153,6 +153,9 @@ async function callGemini(body) {
   if (!keys.length) throw new Error('no_key');
   let req = geminiPrepBody(body);
   let netRetries = 0, truncRetried = false;
+  // google_search มีโควตาแยก (Grounding) — ถ้าติด 429 ตอนมี tools ลองใหม่ทันทีรอบเดียวโดยตัด tools ออก (ไม่รอ, ไม่หมุน key ก่อน)
+  // ถ้ารอบนั้นได้คำตอบ จะติดธง _searchSkipped ให้ผู้เรียกแจ้งผู้ใช้ว่ารอบนี้ไม่ได้ค้นเว็บ
+  let searchSkipped = false;
   for (let attempt = 0; attempt < keys.length * 2 + 3; attempt++) {
     const key = getActiveKey('GEMINI');
     const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent';
@@ -180,6 +183,12 @@ async function callGemini(body) {
     const isRateLimit = d.error?.status === 'RESOURCE_EXHAUSTED' || res.status === 429;
     const isOverload = res.status === 503 || d.error?.status === 'UNAVAILABLE' ||
       (d.error?.message && (d.error.message.includes('high demand') || d.error.message.includes('overloaded')));
+    if (isRateLimit && req.tools && !searchSkipped) {
+      searchSkipped = true;
+      delete req.tools;
+      showToast('⚠️ โควตาค้นเว็บเต็ม — ตอบโดยไม่ค้นเว็บรอบนี้');
+      continue;
+    }
     if (isRateLimit || isOverload) {
       rotateKey('GEMINI');
       if (attempt < keys.length * 2 - 1) {
@@ -218,6 +227,7 @@ async function callGemini(body) {
     if (!text.trim()) {
       throw new Error(finish === 'SAFETY' || finish === 'PROHIBITED_CONTENT' ? 'Gemini ไม่ตอบคำถามนี้ (ถูกกรองเนื้อหา)' : 'Gemini ไม่ได้ส่งคำตอบกลับมา กดลองใหม่อีกครั้ง');
     }
+    if (searchSkipped) d._searchSkipped = true;
     return geminiNormalize(d);
   }
   throw new Error('all_quota');
