@@ -48,11 +48,15 @@ const UID = 'nattapat';
 const auth = getAuth(app);
 let authUser = null, authResolved = false, wasSignedIn = false, listenersAttached = false;
 function authErr(msg) { const el = document.getElementById('loginErr'); if (el) el.textContent = msg || ''; }
+// ซ่อน/แสดงด้วย style inline (ไม่พึ่ง CSS ภายนอก) — ถ้า css/app.css ที่โหลดมาเป็นเวอร์ชันเก่า แอปก็ยังไม่โชว์ข้อมูลตอนยังไม่ล็อกอิน
 function setAuthUi() {
   const gate = document.getElementById('loginGate');
   const btn = document.getElementById('authBtn');
-  if (gate) gate.hidden = !(authResolved && !authUser);
-  if (btn) { btn.hidden = !authUser; btn.title = authUser ? (authUser.email || authUser.displayName || 'ออกจากระบบ') : ''; }
+  const app = document.querySelector('.app');
+  const showGate = authResolved && !authUser;
+  if (gate) gate.style.display = showGate ? 'flex' : 'none';
+  if (app) app.style.display = (authResolved && !authUser) ? 'none' : '';
+  if (btn) { btn.style.display = authUser ? '' : 'none'; btn.title = authUser ? (authUser.email || authUser.displayName || 'ออกจากระบบ') : ''; }
 }
 async function folioSignIn() {
   const provider = new GoogleAuthProvider();
@@ -250,11 +254,11 @@ if (window._folioReady) tryAttachListeners();
 </script>
 </head>
 <body>
-<div class="login-gate" id="loginGate" hidden>
-  <div class="lg-logo">folio<em>.</em></div>
-  <div class="lg-sub">ความมั่งคั่งของคุณ</div>
-  <button class="lg-btn" onclick="FBAuth.signIn()">เข้าสู่ระบบด้วย Google</button>
-  <div class="lg-err" id="loginErr"></div>
+<div class="login-gate" id="loginGate" style="display:none;position:fixed;inset:0;z-index:9000;background:#F7F1F4;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:'DM Sans',system-ui,sans-serif;">
+  <div style="font-family:'DM Serif Display',Georgia,serif;font-size:34px;color:#14121A;">folio<em style="color:#D95070;font-style:normal;">.</em></div>
+  <div style="font-size:13px;color:#524E5E;margin-bottom:14px;">ความมั่งคั่งของคุณ</div>
+  <button class="lg-btn" onclick="FBAuth.signIn()" style="background:#D95070;color:#fff;border:0;border-radius:99px;padding:12px 22px;font-size:14px;font-weight:500;cursor:pointer;font-family:inherit;">เข้าสู่ระบบด้วย Google</button>
+  <div class="lg-err" id="loginErr" style="font-size:12px;color:#DC2626;min-height:16px;max-width:320px;"></div>
 </div>
 <div class="app">
 
@@ -268,7 +272,7 @@ if (window._folioReady) tryAttachListeners();
       <button class="nav-btn" data-group="settings" onclick="navGo('settings')">⚙️ ตั้งค่า</button>
     </nav>
     <div class="topbar-right">
-      <button class="auth-btn" id="authBtn" hidden onclick="if(confirm('ออกจากระบบ?'))FBAuth.signOut()">ออก</button>
+      <button class="auth-btn" id="authBtn" style="display:none;" onclick="if(confirm('ออกจากระบบ?'))FBAuth.signOut()">ออก</button>
       <span class="offline-badge" id="offlineBadge" style="display:none;" title="ไม่มีอินเทอร์เน็ต — รายการที่บันทึกจะเก็บในเครื่องและซิงก์ให้เองเมื่อกลับมาออนไลน์">📴 ออฟไลน์</span>
       <span class="date-badge" id="dateDisplay"></span>
       <div class="action-menu-wrap" id="actionMenuWrap">
