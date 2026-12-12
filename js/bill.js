@@ -743,7 +743,7 @@ function billNewDraft(p) {
     merchant: String(p.merchant || '').slice(0, 80), ref: String(p.ref || '').slice(0, 80),
     note: String(p.note || '').slice(0, 120), source: p.source || 'manual', aiRead: !!p.aiRead,
     payMethod: BILL_PAY[p.payMethod] ? p.payMethod : (cat === 'cc_payment' ? 'transfer' : 'unknown'),
-    card: billMatchCard(p.card),
+    card: billMatchCard(p.card, p.card_last4),
     rewardTag: BILL_RW_TAGS[p.rewardTag] ? p.rewardTag : '', // หมวดสิทธิ์บัตรที่เลือกเอง ('' = เดาอัตโนมัติ)
     // รายการเงินคืนเก่า (มี id แต่ไม่มี offsetCat) คงหมวด "อื่น ๆ" ไว้เหมือนที่เคยคำนวณ; รายการใหม่เริ่มที่อาหาร
     offsetCat: billOffsetCats().some(c => c.key === p.offsetCat) ? p.offsetCat : (p.id && p.category === 'refund' ? 'other' : 'food'),
@@ -1052,16 +1052,45 @@ async function billSubDelete() {
 // ค่าธรรมเนียมเริ่มต้นของรายการต่างประเทศ (หลังรู้ช่องทาง/บัตรแล้ว)
 function billInitFee(d) { if (d.fee === null) d.fee = d.currency === 'THB' ? 0 : billAutoFee(d); return d; }
 // จับคู่ชื่อบัตรที่ AI อ่านได้กับรายชื่อบัตรที่ตั้งไว้ (เช่น "KTC VISA ****1234" → "KTC 1234")
-function billMatchCard(raw) {
-  raw = String(raw || '').trim().slice(0, 40);
+// จับคู่บัตรจากรายการที่ AI อ่าน: 1) เลข 4 หลักท้าย (ถ้ามีและตรงบัตรเดียว) 2) วิธีเดิม (ชื่อ/เลขในชื่อ)
+// เลขซ้ำหลายใบ = ไม่เลือกอัตโนมัติ (คืน '' ให้ผู้ใช้เลือกเอง) · ไม่เก็บเลขบัตรเต็ม: ตัดตัวเลขยาวทิ้งก่อนใช้
+function billMatchCard(rawIn, last4In) {
+  const raw = billStripLongDigits(rawIn).slice(0, 40);
+  const list = billCards();
+  const byL4 = billCardByLast4(list, billCardLast4Map(), billLast4From(rawIn, last4In));
+  if (byL4 && byL4.card) return byL4.card;
+  if (byL4 && byL4.ambiguous) return '';
   if (!raw) return '';
   const norm = x => x.toUpperCase().replace(/[^0-9A-Zก-๙]/g, '');
-  const digits = (raw.match(/\d{4}(?!.*\d)/) || [''])[0];
-  const list = billCards();
+  const nameDigits = billLast4From(rawIn, ''); // วิธีเดิม: เลข 4 ตัวท้ายในชื่อที่ AI ให้มา
   const hit = list.find(c => norm(c) === norm(raw))
-    || (digits && list.find(c => c.includes(digits)))
+    || (nameDigits && list.find(c => c.includes(nameDigits)))
     || list.find(c => norm(raw).includes(norm(c).replace(/\d+/g, '')) && norm(c).replace(/\d+/g, ''));
   return hit || raw;
+}
+
+// ─── เลข 4 หลักท้ายของแต่ละบัตร (folio_bill_card_last4 = { ชื่อบัตร: '1234' }) ───
+function billCardLast4Map() {
+  try { return JSON.parse(localStorage.getItem('folio_bill_card_last4') || '{}') || {}; } catch (e) { return {}; }
+}
+function billCardLast4(card) { return billCardLast4Map()[card] || ''; }
+function billSetCardLast4(card, v) {
+  const m = billCardLast4Map();
+  const val = billValidLast4(v);
+  if (val) m[card] = val; else delete m[card];
+  localStorage.setItem('folio_bill_card_last4', JSON.stringify(m));
+  billSyncSettings();
+}
+function billEditCardLast4(i) {
+  const c = billCards()[i];
+  if (!c) return;
+  const v = prompt('เลข 4 หลักท้ายของบัตร ' + c + '\n(ใส่ 4 ตัว หรือเว้นว่างเพื่อลบ — เก็บเฉพาะ 4 ตัวท้าย ไม่เก็บเลขบัตรเต็ม)', billCardLast4(c));
+  if (v === null) return;
+  const t = String(v).trim();
+  if (t && !billValidLast4(t)) { showToast('ใส่ตัวเลข 4 ตัวเท่านั้น'); return; }
+  billSetCardLast4(c, t);
+  billRenderCardChips();
+  showToast(t ? c + ': เลขท้าย ' + t : c + ': ลบเลขท้ายแล้ว');
 }
 
 
@@ -1536,7 +1565,8 @@ function billSchema() {
             note: { type: 'STRING' },
             payMethod: { type: 'STRING', enum: Object.keys(BILL_PAY) },
             offsetCat: { type: 'STRING', enum: BILL_CATS.expense.filter(c => !BILL_NON_SPEND.includes(c.key)).map(c => c.key), description: 'เฉพาะ category=refund: หมวดรายจ่ายที่เงินคืนนี้หักออก' },
-            card: { type: 'STRING', description: 'ชื่อบัตร/ธนาคาร + เลข 4 ตัวท้าย หรือ ""' },
+            card: { type: 'STRING', description: 'ชื่อบัตร/ธนาคาร (ห้ามใส่เลขบัตรเต็ม) หรือ ""' },
+            card_last4: { type: 'STRING', description: 'เลข 4 หลักท้ายของบัตรที่ใช้จ่าย เป็นตัวเลข 4 ตัวเท่านั้น ถ้าไม่เห็นให้ใส่ ""' },
             thbCharged: { type: 'NUMBER', description: 'ยอดเงินบาทที่ถูกเรียกเก็บจริง ถ้าเอกสารแสดงไว้คู่กับยอดสกุลต่างประเทศ ไม่มีใส่ 0' }
           },
           required: ['date', 'amount', 'currency', 'type', 'category', 'merchant', 'ref', 'payMethod', 'card']
@@ -1561,7 +1591,8 @@ function billRules() {
     '- type: expense ถ้าเงินออกจากเจ้าของ, income ถ้าเงินเข้าเจ้าของ' + (owner ? ' — ชื่อเจ้าของบัญชีคือ "' + owner + '" (ถ้าเจ้าของเป็นผู้โอน = expense, เป็นผู้รับ = income)' : '') + '; ไม่แน่ใจให้ใช้ expense',
     '- category (expense): ' + catDesc + ' — โอนเข้าบัญชีหลักทรัพย์/กองทุน/บัญชีออมของตัวเอง = invest; โอน/ชำระยอดบัตรเครดิต = cc_payment; ต้นทุน/ค่าใช้จ่ายของกิจการตัวเอง = business; ทำบุญ/บริจาค/วัด/มูลนิธิ = donation; หวย/ลอตเตอรี่/สลาก = gamble; ตั๋วเครื่องบิน/โรงแรม/ทัวร์/ค่าใช้จ่ายระหว่างทริป = travel' + (billCustomCats().length ? '; หมวดที่ผู้ใช้ตั้งเอง: ' + billCustomCats().map(c => c.key + '=' + c.label).join(', ') + ' (ใช้เมื่อเข้ากับชื่อหมวดชัดเจน)' : '') + '',
     '- payMethod: card ถ้าจ่ายด้วยบัตรเครดิต (เห็น VISA/Mastercard/JCB/เลขบัตร ****), transfer ถ้าเป็นสลิปโอน/สแกน QR พร้อมเพย์, ewallet ถ้าจ่ายผ่าน TrueMoney/ShopeePay/LINE Pay ฯลฯ, cash ถ้าเป็นเงินสด, ไม่ทราบใช้ unknown',
-    '- card: เมื่อ payMethod=card หรือ category=cc_payment ให้ใส่ชื่อบัตร/ธนาคาร + เลข 4 ตัวท้ายถ้ามี' + (billCards().length ? ' — ถ้าตรงกับบัตรของผู้ใช้ ให้ใช้ชื่อนี้ตรงตัว: ' + billCards().join(', ') : '') + '; ไม่ใช่บัตรใช้ ""',
+    '- card_last4: เมื่อ payMethod=card หรือ category=cc_payment และเห็นเลข 4 หลักท้ายของบัตรในเอกสาร ให้ใส่เฉพาะ 4 ตัวท้าย ห้ามใส่เลขบัตรเต็ม; ไม่เห็นให้ใส่ ""',
+    '- card: เมื่อ payMethod=card หรือ category=cc_payment ให้ใส่ชื่อบัตร/ธนาคาร (ห้ามใส่เลขบัตรเต็ม)' + (billCards().length ? ' — ถ้าตรงกับบัตรของผู้ใช้ ให้ใช้ชื่อนี้ตรงตัว: ' + billCards().join(', ') : '') + '; ไม่ใช่บัตรใช้ ""',
     '- category (income): ' + incDesc,
     '- refund = เงินที่ได้คืน ไม่ใช่รายได้ เช่น เพื่อนโอนคืนค่าอาหาร/ค่าของที่หารกัน ร้านคืนเงิน คืนค่าสินค้า; ให้ใส่ offsetCat เป็นหมวดรายจ่ายที่เงินนี้หักออก (หารค่าข้าว = food, ค่าแท็กซี่ = transport, คืนสินค้า = shopping); เงินโอนจากเพื่อนยอดเล็ก ๆ ที่ไม่ใช่เงินเดือนมักเป็น refund',
     '- merchant: ชื่อร้าน/ผู้รับเงิน (expense) หรือผู้โอน/แหล่งเงิน (income) สั้น ๆ',
@@ -1739,14 +1770,22 @@ function billAddCard(name) {
 }
 function billAddCardFromInput() {
   const el = document.getElementById('billCardNew');
+  const l4El = document.getElementById('billCardNewLast4');
   if (!el.value.trim()) { showToast('พิมพ์ชื่อบัตรก่อน'); return; }
-  billAddCard(el.value);
+  const l4 = l4El ? l4El.value.trim() : '';
+  if (l4 && !billValidLast4(l4)) { showToast('เลข 4 หลักท้ายต้องเป็นตัวเลข 4 ตัว'); return; }
+  const name = billAddCard(el.value);
+  if (name && l4) billSetCardLast4(name, l4);
   el.value = '';
+  if (l4El) l4El.value = '';
+  billRenderCardChips();
 }
 function billRemoveCard(i) {
   const list = billCards();
   if (!list[i] || !confirm('ลบบัตร ' + list[i] + ' ออกจากรายชื่อ? (รายการที่บันทึกไปแล้วยังอยู่ครบ)')) return;
-  list.splice(i, 1);
+  const gone = list.splice(i, 1)[0];
+  const m = billCardLast4Map(); delete m[gone];
+  localStorage.setItem('folio_bill_card_last4', JSON.stringify(m));
   billSetCards(list);
 }
 function billRenderCardChips() {
@@ -1754,7 +1793,7 @@ function billRenderCardChips() {
   if (!el) return;
   const list = billCards();
   el.innerHTML = list.length
-    ? list.map((c, i) => `<span class="bill-card-chip"><span style="cursor:pointer;" title="แตะเพื่อตั้งค่าธรรมเนียมแปลงสกุลเงินของบัตรนี้" onclick="billEditCardFee(${i})">💳 ${esc(c)} <span style="color:var(--text3);font-size:10.5px;">· FX ${billCardFee(c)}%</span></span><button title="ลบ" onclick="billRemoveCard(${i})">✕</button></span>`).join('')
+    ? list.map((c, i) => `<span class="bill-card-chip"><span style="cursor:pointer;" title="แตะเพื่อตั้งค่าธรรมเนียมแปลงสกุลเงินของบัตรนี้" onclick="billEditCardFee(${i})">💳 ${esc(c)} <span style="color:var(--text3);font-size:10.5px;">· FX ${billCardFee(c)}%</span></span><button title="เลข 4 หลักท้าย" style="font-size:10.5px;" onclick="billEditCardLast4(${i})">${billCardLast4(c) ? '•••• ' + esc(billCardLast4(c)) : '+ เลข 4 ท้าย'}</button><button title="ลบ" onclick="billRemoveCard(${i})">✕</button></span>`).join('')
     : '<span style="font-size:11px;color:var(--text3);">ยังไม่มีบัตร — เพิ่มด้านล่าง หรือเพิ่มจากหน้าบันทึกรายการก็ได้</span>';
 }
 function billEditCardFee(i) {
@@ -1784,7 +1823,7 @@ function billSyncSettings() {
   if (!window._billSettingsLoaded) return;
   window.FB.replace('settings', 'bill', {
     owner: localStorage.getItem('folio_bill_owner') || '', cards: billCards(), customCats: billCustomCats(),
-    fxFee: billDefaultFxFee(), cardFees: billCardFees(), cardProfiles: billRwSaved(),
+    fxFee: billDefaultFxFee(), cardFees: billCardFees(), cardLast4: billCardLast4Map(), cardProfiles: billRwSaved(),
     rwMode2: localStorage.getItem('folio_bill_rw_mode2') || 'baht', rwMileBaht: billRwMileBaht(),
     statements: billStatements() // เฟส 6b — replace เขียนทับทั้งเอกสาร ต้องส่งทุกคีย์ไปด้วยเสมอ
   }).then(() => { try { localStorage.removeItem('folio_bill_settings_dirty'); } catch (e) {} }).catch(() => {});
@@ -1845,6 +1884,7 @@ async function billLoadSettings() {
     if (typeof doc.fxFee === 'number') localStorage.setItem('folio_bill_fx_fee', String(doc.fxFee));
     if (doc.cardFees && typeof doc.cardFees === 'object') localStorage.setItem('folio_bill_card_fees', JSON.stringify(doc.cardFees));
     if (doc.cardProfiles && typeof doc.cardProfiles === 'object') localStorage.setItem('folio_bill_card_profiles', JSON.stringify(doc.cardProfiles));
+    if (doc.cardLast4 && typeof doc.cardLast4 === 'object') localStorage.setItem('folio_bill_card_last4', JSON.stringify(doc.cardLast4));
     if (doc.rwMode2 === 'rop' || doc.rwMode2 === 'baht' || doc.rwMode2 === 'raw') localStorage.setItem('folio_bill_rw_mode2', doc.rwMode2);
     if (typeof doc.rwMileBaht === 'number' && doc.rwMileBaht > 0) localStorage.setItem('folio_bill_rw_milebaht', String(doc.rwMileBaht));
     if (doc.statements && typeof doc.statements === 'object') localStorage.setItem('folio_bill_statements', JSON.stringify(doc.statements));
