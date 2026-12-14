@@ -1607,7 +1607,7 @@ async function billAskGemini(parts) {
   const d = await callGemini({
     contents: [{ parts }],
     generationConfig: {
-      temperature: 0, maxOutputTokens: 4096,
+      maxOutputTokens: 4096,
       responseMimeType: 'application/json', responseSchema: billSchema(),
       thinkingConfig: { thinkingLevel: 'low' }
     }
