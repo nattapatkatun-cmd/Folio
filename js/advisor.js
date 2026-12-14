@@ -117,6 +117,9 @@ function mdLiteToHtml(text) {
 //  5) ถูกตัดเพราะ MAX_TOKENS หรือได้คำตอบว่าง → ลองใหม่ 1 ครั้งด้วยเพดานที่สูงขึ้น
 // Gemini 3 ใช้ thinkingLevel (ไม่ใช่ thinkingBudget) — ถ้าไม่ระบุ ระบบใช้ระดับ high ทำให้ token แรกช้า
 // ทุกคำขอจึงตั้ง "low" · ห้ามส่ง thinkingBudget คู่กับ thinkingLevel (Google ตอบ 400) → geminiPrepBody ตัด thinkingBudget ทิ้งให้เอง
+// gemini-3.8-flash ตอบช้ามากตั้งแต่ปลาย พ.ย. 2026 โดยเฉพาะคำขอที่มี responseSchema (สแกนบิลใช้)
+// Google ยืนยันว่าเจอปัญหาแล้วแต่ยังไม่แก้ → ใช้ 3.6 Flash ไปก่อน แก้ที่บรรทัดนี้บรรทัดเดียวเมื่อจะกลับไปใช้ 3.8
+const GEMINI_MODEL = 'gemini-3.6-flash';
 const GEMINI_THINK_LEVEL = 'low';
 const GEMINI_THINK_HEADROOM = 1024; // เผื่อ token ที่ใช้คิดให้ maxOutputTokens (ตามเดิม)
 const GEMINI_TIMEOUT_MS = 90000;
@@ -124,6 +127,8 @@ const GEMINI_TIMEOUT_MS = 90000;
 function geminiPrepBody(body) {
   const b = JSON.parse(JSON.stringify(body || {}));
   const gc = b.generationConfig = b.generationConfig || {};
+  // Gemini 3: temperature เลิกใช้แล้ว (Google แนะนำให้ใช้ค่าเริ่มต้น ค่าต่ำทำให้ตอบวน/ช้าได้) → ตัดทิ้งทุกคำขอ
+  delete gc.temperature;
   const tc = gc.thinkingConfig;
   if (!tc) {
     gc.thinkingConfig = { thinkingLevel: GEMINI_THINK_LEVEL };
@@ -158,7 +163,7 @@ async function callGemini(body) {
   let searchSkipped = false;
   for (let attempt = 0; attempt < keys.length * 2 + 3; attempt++) {
     const key = getActiveKey('GEMINI');
-    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent';
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODEL + ':generateContent';
     const headers = { 'Content-Type': 'application/json', 'x-goog-api-key': key };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), GEMINI_TIMEOUT_MS);

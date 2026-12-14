@@ -84,3 +84,11 @@ test('ตัด tools ออกจากคำขอเดิมด้วย ไ
   await env.call(body);
   assert.ok(body.tools, 'body ของผู้เรียกต้องไม่ถูกแก้');
 });
+
+test('ใช้โมเดล GEMINI_MODEL และตัด temperature ออกจากทุกคำขอ', async () => {
+  const env = makeEnv([OK]);
+  await env.call({ contents: [{ parts: [{ text: 'hi' }] }], generationConfig: { maxOutputTokens: 500, temperature: 0 } });
+  assert.match(env.calls[0].url, /models\/gemini-3\.6-flash:generateContent$/);
+  assert.equal(env.calls[0].body.generationConfig.temperature, undefined);
+  assert.deepEqual(env.calls[0].body.generationConfig.thinkingConfig, { thinkingLevel: 'low' });
+});
