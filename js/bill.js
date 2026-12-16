@@ -1603,6 +1603,11 @@ function billRules() {
   ].join('\n');
 }
 
+// อ่านบิล/สลิปใช้ Gemini 2.5 Flash: ในบันทึกของ Kindee ตอบ 2–10 วิ ขณะที่ 3.6 Flash ตอบ 503 "high demand" บ่อย (ธ.ค. 2569)
+// ถ้า 2.5 ไม่ว่าง สลับไปรุ่นหลักของแอป (GEMINI_MODEL) ทันที · รอต่อครั้งไม่เกิน 60 วิ · อ่านพร้อมกันทีละ 2 รูป (โควตา free tier ต่อนาทีพอ)
+const BILL_GEMINI_MODEL = 'gemini-2.5-flash', BILL_GEMINI_TIMEOUT_MS = 60000, BILL_SCAN_PARALLEL = 2;
+function billGeminiOpts() { return { model: BILL_GEMINI_MODEL, fallbackModel: GEMINI_MODEL, timeoutMs: BILL_GEMINI_TIMEOUT_MS, busyErr: true }; }
+
 async function billAskGemini(parts) {
   const d = await callGemini({
     contents: [{ parts }],
@@ -1611,7 +1616,7 @@ async function billAskGemini(parts) {
       responseMimeType: 'application/json', responseSchema: billSchema(),
       thinkingConfig: { thinkingLevel: 'low' }
     }
-  });
+  }, billGeminiOpts());
   const txt = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
   const parsed = safeParseJSON(txt);
   if (!parsed) throw new Error('อ่านคำตอบ AI ไม่ได้');
@@ -1619,7 +1624,14 @@ async function billAskGemini(parts) {
 }
 
 function billGeminiErr(e) {
-  return e.message === 'no_key' ? 'ใส่ Gemini Key ในหน้า ⚙️ ตั้งค่าก่อน' : e.message === 'all_quota' ? 'Gemini ทุก key หมด quota' : 'อ่านไม่สำเร็จ: ' + e.message;
+  return e.message === 'no_key' ? 'ใส่ Gemini Key ในหน้า ⚙️ ตั้งค่าก่อน' : e.message === 'all_quota' ? 'Gemini ทุก key หมด quota'
+    : e.message === 'busy' ? 'Gemini ไม่ว่างตอนนี้ ลองใหม่อีกสักครู่' : 'อ่านไม่สำเร็จ: ' + e.message;
+}
+// สาเหตุสั้น ๆ ต่อรูป (ใช้ในสรุปหลังอ่านหลายรูป)
+function billScanReason(e) {
+  const m = (e && e.message) || '';
+  return m === 'no_key' ? 'ยังไม่ได้ใส่ Gemini Key' : m === 'all_quota' ? 'Gemini หมด quota' : m === 'busy' ? 'Gemini ไม่ว่าง'
+    : m.includes('ตอบช้าเกิน') ? 'Gemini ตอบช้าเกินไป' : m.includes('เชื่อมต่อ') ? 'เชื่อมต่อไม่ได้' : (m || 'อ่านไม่สำเร็จ').slice(0, 60);
 }
 function billBusy(on, text) {
   const el = document.getElementById('billBusy');
@@ -1663,27 +1675,44 @@ function billOnFiles(input, source) {
 
 async function billProcessImages(files, source) {
   billState.editingId = null;
-  const drafts = [];
-  let failed = 0;
-  for (let i = 0; i < files.length; i++) {
-    billBusy(true, 'Gemini กำลังอ่านบิล ' + (files.length > 1 ? (i + 1) + '/' + files.length : '') + '...');
-    try {
-      const img = await billCompressImage(files[i]);
-      const items = await billAskGemini([
-        { text: 'คุณคือผู้ช่วยอ่านสลิปโอนเงิน/ใบเสร็จ/บิล/แจ้งเตือนธนาคารของไทย ดึงทุกรายการเงินเข้า-ออกในรูป ตอบเป็น JSON ตาม schema\n' + billRules() },
-        { inline_data: { mime_type: img.mime, data: img.data } }
-      ]);
-      items.forEach(it => drafts.push(billNewDraft({ ...it, source, aiRead: true })));
-    } catch (e) {
-      failed++;
-      showToast(billGeminiErr(e));
-      if (e.message === 'no_key' || e.message === 'all_quota') break;
+  const n = files.length;
+  let done = 0;
+  const progress = () => billBusy(true, 'Gemini กำลังอ่านบิล' + (n > 1 ? ' ' + done + '/' + n + ' รูป' : '') + '...');
+  const readOne = async file => {
+    const img = await billCompressImage(file);
+    const items = await billAskGemini([
+      { text: 'คุณคือผู้ช่วยอ่านสลิปโอนเงิน/ใบเสร็จ/บิล/แจ้งเตือนธนาคารของไทย ดึงทุกรายการเงินเข้า-ออกในรูป ตอบเป็น JSON ตาม schema\n' + billRules() },
+      { inline_data: { mime_type: img.mime, data: img.data } }
+    ]);
+    done++; progress();
+    return items;
+  };
+  // ไม่มี key / quota หมดจริง → หยุดรูปที่เหลือ (อ่านต่อก็พลาดเหมือนกัน) · Gemini ไม่ว่าง/ช้า/เน็ตหลุด → อ่านรูปอื่นต่อ แล้วลองรูปที่พลาดอีกรอบ
+  const fatal = e => e && (e.message === 'no_key' || e.message === 'all_quota');
+  progress();
+  const res = await billRunPool(files, BILL_SCAN_PARALLEL, readOne, fatal);
+  const fatalErr = (res.find(r => !r.ok && fatal(r.error)) || {}).error;
+  if (!fatalErr) {
+    for (let i = 0; i < n; i++) {
+      if (res[i].ok) continue;
+      billBusy(true, 'ลองอ่านรูปที่ ' + (i + 1) + ' อีกครั้ง...');
+      await new Promise(r => setTimeout(r, 2000));
+      try { res[i] = { ok: true, value: await readOne(files[i]) }; }
+      catch (e) { res[i] = { ok: false, error: e }; if (fatal(e)) break; }
     }
   }
   billBusy(false);
+  const drafts = [];
+  res.forEach(r => { if (r.ok) (r.value || []).forEach(it => drafts.push(billNewDraft({ ...it, source, aiRead: true }))); });
+  const sum = billScanSummary(res, billScanReason);
+  const stopErr = fatalErr || (res.find(r => !r.ok && fatal(r.error)) || {}).error;
+  if (stopErr) showToast(billGeminiErr(stopErr));
   await billFillFx(drafts);
-  if (!drafts.length && failed) return;
-  billOpenConfirm(drafts, 'อ่านจาก ' + files.length + ' รูป' + (failed ? ' (อ่านไม่สำเร็จ ' + failed + ')' : '') + ' — รูปไม่ถูกเก็บ');
+  if (!drafts.length && sum.failed.length) {
+    if (!stopErr) showToast(n > 1 ? sum.note : billGeminiErr(res[0].error));
+    return;
+  }
+  billOpenConfirm(drafts, 'อ่านจาก ' + n + ' รูป' + (sum.note ? ' · ' + sum.note : '') + ' — รูปไม่ถูกเก็บ');
 }
 
 async function billProcessText(text, source) {
