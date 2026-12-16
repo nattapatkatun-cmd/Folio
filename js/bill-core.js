@@ -293,4 +293,37 @@ function billCardByLast4(list, last4Map, last4) {
   return null;
 }
 
-if (typeof module !== 'undefined') module.exports = { billParseCsv, billCsvDate, billCsvNum, billCsvRecords, BILL_PAY, isoFromDate, todayISO, billOffsetCat, billRwIso, billRwCycle, billRwDue, billRwAutoTags, billRwTags, billRwActive, billRwMatch, billRwEarn, billAmtThb, billRefKey, billAddMonths, billInPeriod, billTotals, billIsoAdd, billInstDate, billSubStep, billSubDate, billSubDueCount, billNormDate, BILL_NON_SPEND, BILL_RW_TAGS, BILL_RW_RX, billValidLast4, billStripLongDigits, billLast4From, billCardByLast4 };
+// ─── อ่านบิลหลายรูป: ทำพร้อมกันทีละ limit รูป และสรุปผลรายรูป ───
+// คืนผลตามลำดับเดิม: { ok: true, value } หรือ { ok: false, error } · shouldStop(error) = true → ชิ้นที่ยังไม่เริ่มจะไม่ถูกเริ่ม ({ ok: false, skipped: true })
+async function billRunPool(items, limit, fn, shouldStop) {
+  const out = new Array(items.length);
+  let next = 0, stop = false;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      if (stop) { out[i] = { ok: false, skipped: true }; continue; }
+      try { out[i] = { ok: true, value: await fn(items[i], i) }; }
+      catch (e) { out[i] = { ok: false, error: e }; if (shouldStop && shouldStop(e)) stop = true; }
+    }
+  }
+  const n = Math.max(1, Math.min(Number(limit) || 1, items.length));
+  await Promise.all(Array.from({ length: n }, worker));
+  return out;
+}
+// สรุปผลรายรูป (เลขรูปเริ่มที่ 1): failed = อ่านไม่สำเร็จ · empty = อ่านได้แต่ไม่พบรายการ · note = ข้อความสั้นจัดกลุ่มตามสาเหตุ
+// reasonOf(error) = ข้อความสาเหตุสั้น ๆ ของรูปที่พลาด
+function billScanSummary(results, reasonOf) {
+  const failed = [], empty = [], byReason = {};
+  (results || []).forEach((r, i) => {
+    if (!r || !r.ok) {
+      failed.push(i + 1);
+      const why = r && r.skipped ? 'ยังไม่ได้อ่าน' : (reasonOf ? reasonOf(r && r.error) : 'อ่านไม่สำเร็จ');
+      (byReason[why] = byReason[why] || []).push(i + 1);
+    } else if (!(Array.isArray(r.value) && r.value.length)) empty.push(i + 1);
+  });
+  const parts = Object.keys(byReason).map(w => 'รูปที่ ' + byReason[w].join(', ') + ' อ่านไม่สำเร็จ (' + w + ')');
+  if (empty.length) parts.push('รูปที่ ' + empty.join(', ') + ' ไม่พบรายการเงิน');
+  return { failed, empty, note: parts.join(' · ') };
+}
+
+if (typeof module !== 'undefined') module.exports = { billParseCsv, billCsvDate, billCsvNum, billCsvRecords, BILL_PAY, isoFromDate, todayISO, billOffsetCat, billRwIso, billRwCycle, billRwDue, billRwAutoTags, billRwTags, billRwActive, billRwMatch, billRwEarn, billAmtThb, billRefKey, billAddMonths, billInPeriod, billTotals, billIsoAdd, billInstDate, billSubStep, billSubDate, billSubDueCount, billNormDate, BILL_NON_SPEND, BILL_RW_TAGS, BILL_RW_RX, billValidLast4, billStripLongDigits, billLast4From, billCardByLast4, billRunPool, billScanSummary };

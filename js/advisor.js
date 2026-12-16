@@ -153,7 +153,10 @@ function geminiNormalize(d) {
   return d;
 }
 
-async function callGemini(body) {
+// opts (ไม่ใส่ = ทำงานเหมือนเดิมทุกอย่าง): model = รุ่นที่ใช้แทน GEMINI_MODEL · fallbackModel = รุ่นสำรองเมื่อรุ่นหลักตอบ 503/ไม่ว่าง (สลับทันทีไม่ต้องรอ)
+// timeoutMs = เวลารอต่อครั้ง · busyErr = ถ้ายังไม่ว่างจนครบรอบ ให้ throw 'busy' แทน 'all_quota' (503 ไม่ใช่โควตาหมด)
+async function callGemini(body, opts) {
+  opts = opts || {};
   const keys = getKeys('GEMINI');
   if (!keys.length) throw new Error('no_key');
   let req = geminiPrepBody(body);
@@ -161,12 +164,14 @@ async function callGemini(body) {
   // google_search มีโควตาแยก (Grounding) — ถ้าติด 429 ตอนมี tools ลองใหม่ทันทีรอบเดียวโดยตัด tools ออก (ไม่รอ, ไม่หมุน key ก่อน)
   // ถ้ารอบนั้นได้คำตอบ จะติดธง _searchSkipped ให้ผู้เรียกแจ้งผู้ใช้ว่ารอบนี้ไม่ได้ค้นเว็บ
   let searchSkipped = false;
-  for (let attempt = 0; attempt < keys.length * 2 + 3; attempt++) {
+  let model = opts.model || GEMINI_MODEL, switches = 0;
+  const timeoutMs = opts.timeoutMs || GEMINI_TIMEOUT_MS;
+  for (let attempt = 0; attempt < keys.length * 2 + 3 + switches; attempt++) {
     const key = getActiveKey('GEMINI');
-    const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODEL + ':generateContent';
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
     const headers = { 'Content-Type': 'application/json', 'x-goog-api-key': key };
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), GEMINI_TIMEOUT_MS);
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
     let res, d;
     try {
       res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(req), signal: ctl.signal });
@@ -181,7 +186,7 @@ async function callGemini(body) {
         await new Promise(r => setTimeout(r, 3000 * netRetries));
         continue;
       }
-      throw new Error(e.name === 'AbortError' ? 'Gemini ตอบช้าเกิน 90 วินาที ลองใหม่อีกครั้ง' : 'เชื่อมต่อ Gemini ไม่ได้ ตรวจสอบอินเทอร์เน็ต');
+      throw new Error(e.name === 'AbortError' ? 'Gemini ตอบช้าเกิน ' + Math.round(timeoutMs / 1000) + ' วินาที ลองใหม่อีกครั้ง' : 'เชื่อมต่อ Gemini ไม่ได้ ตรวจสอบอินเทอร์เน็ต');
     }
     clearTimeout(timer);
 
@@ -194,9 +199,13 @@ async function callGemini(body) {
       showToast('⚠️ โควตาค้นเว็บเต็ม — ตอบโดยไม่ค้นเว็บรอบนี้');
       continue;
     }
+    if (isOverload && opts.fallbackModel && model !== opts.fallbackModel) {
+      model = opts.fallbackModel; switches++; // รุ่นหลักไม่ว่าง → ลองรุ่นสำรองทันที (ไม่นับเป็นรอบรอ)
+      continue;
+    }
     if (isRateLimit || isOverload) {
       rotateKey('GEMINI');
-      if (attempt < keys.length * 2 - 1) {
+      if (attempt - switches < keys.length * 2 - 1) {
         const waitSec = isOverload ? 15 : 30;
         for (let s = waitSec; s > 0; s -= 5) {
           showToast((isOverload ? '⏳ Gemini busy -- รอ ' : '⏳ Rate limit -- รอ ') + s + 'วิ...');
@@ -204,7 +213,7 @@ async function callGemini(body) {
         }
         continue;
       }
-      throw new Error('all_quota');
+      throw new Error(isOverload && opts.busyErr ? 'busy' : 'all_quota');
     }
     // error ฝั่งเซิร์ฟเวอร์ชั่วคราว → ลองใหม่
     if ((res.status === 500 || res.status === 502 || res.status === 504 || d.error?.status === 'INTERNAL' || d.error?.status === 'DEADLINE_EXCEEDED') && netRetries < 2) {
