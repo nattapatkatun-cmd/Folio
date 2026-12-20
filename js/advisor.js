@@ -1192,6 +1192,56 @@ async function p17PostTradeToSheet(trade, undo) {
   }
 }
 
+// แท็บ Trades ใน Portfolio Sheet: 1 trade = 1 แถว อ้างด้วย id ของ trade ใน Firebase (คอลัมน์ Trade ID)
+// append_trade = เพิ่มแถวใหม่ หรือเขียนทับแถวเดิมถ้ามี id นี้แล้ว (ใช้ตอนแก้ไขด้วย) · delete_trade = ลบแถวของ id นี้
+// ส่งทาง GET query string เหมือน update_holding (เลี่ยง CORS preflight) · แจ้ง toast เฉพาะตอนไม่สำเร็จ
+async function p17TradeRowToSheet(action, tradeId, trade) {
+  const base = window._PORTFOLIO_SHEET_URL || localStorage.getItem('folio_PORTFOLIO_SHEET_URL') || '';
+  if (!base || !tradeId) return false;
+  const params = new URLSearchParams({ action, id: String(tradeId) });
+  if (action === 'append_trade') {
+    params.set('date', trade.dateISO || '');
+    params.set('type', trade.type || '');
+    params.set('asset', trade.asset || '');
+    params.set('price', String(trade.price));
+    params.set('qty', String(trade.qty));
+    params.set('valueThb', String(trade.totalThb != null ? trade.totalThb : ''));
+    params.set('fee', String(trade.fee || 0));
+    params.set('broker', trade.broker || '');
+    params.set('currency', trade.currency || 'THB');
+  }
+  try {
+    const res = await fetch(base + '?' + params.toString(), { redirect: 'follow', mode: 'cors' });
+    const result = await res.json();
+    if (result.ok === true) return true;
+    // Apps Script ที่ยังไม่มี action นี้จะตอบข้อมูลพอร์ตแทน (ไม่มี ok)
+    showToast(result.ok === undefined
+      ? '⚠️ แท็บ Trades ยังไม่บันทึก: อัปเดต Apps Script ในชีตก่อน (ดูวิธีใน ⚙️)'
+      : '⚠️ แท็บ Trades ใน Sheet ไม่อัปเดต: ' + (result.error || 'ไม่ทราบสาเหตุ'));
+  } catch (e) {
+    console.error('p17TradeRowToSheet:', e);
+    showToast('⚠️ แท็บ Trades ใน Sheet ไม่อัปเดต: ' + e.message);
+  }
+  return false;
+}
+
+// ส่ง trade ไป Sheet ครบชุด ตามลำดับ: ย้อน trade เดิม (ถ้าแก้ไข) → ปรับ Qty/Avg Cost ใน Portfolio_NAV → เขียนแถวในแท็บ Trades
+// แถวในแท็บ Trades ยังเขียนต่อแม้ขั้น Portfolio_NAV ล้มเหลว (สองอย่างไม่ขึ้นต่อกัน)
+async function p17SyncTradeToSheet(trade, tradeId, oldTrade) {
+  try {
+    if (oldTrade) await p17PostTradeToSheet(oldTrade, true);
+    await p17PostTradeToSheet(trade);
+  } catch (e) { console.error('p17PostTradeToSheet:', e); }
+  await p17TradeRowToSheet('append_trade', tradeId, trade);
+}
+
+// ลบ trade: ย้อน Qty/Avg Cost ใน Portfolio_NAV แล้วลบแถวของ trade นี้ในแท็บ Trades
+async function p17RemoveTradeFromSheet(trade, tradeId) {
+  try { await p17PostTradeToSheet(trade, true); }
+  catch (e) { console.error('p17PostTradeToSheet:', e); }
+  await p17TradeRowToSheet('delete_trade', tradeId);
+}
+
 function p17CopyAppScript() {
   const code = `function doGet(e) {
   // App ส่ง update_holding มาทาง GET query string (ไม่ใช่ POST body) เพื่อเลี่ยงปัญหา CORS preflight
@@ -1201,6 +1251,9 @@ function p17CopyAppScript() {
   if (e.parameter && e.parameter.action === 'clear_append') {
     return handleClearAppend(e.parameter);
   }
+  // แท็บ Trades: 1 trade = 1 แถว (ดู handleAppendTrade_ / handleDeleteTrade_ ด้านล่าง)
+  if (e.parameter && e.parameter.action === 'append_trade') return handleAppendTrade_(e.parameter);
+  if (e.parameter && e.parameter.action === 'delete_trade') return handleDeleteTrade_(e.parameter);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const navSheet = ss.getSheetByName('Portfolio_NAV');
   const navData = navSheet.getDataRange().getValues();
@@ -1322,6 +1375,92 @@ function handleUpdateHolding(payload) {
     return json({ok:true, row:-1});
   } catch(err) {
     return json({ok:false, error:err.message});
+  }
+}
+
+// ===== Folio: แท็บ Trades (1 trade = 1 แถว อ้างด้วยคอลัมน์ Trade ID) =====
+// append_trade: เพิ่มแถวใหม่บนสุด (ใต้หัวตาราง) หรือเขียนทับแถวเดิมถ้ามี Trade ID นี้แล้ว
+// delete_trade: ลบแถวของ Trade ID นี้ (ไม่พบ = ไม่ทำอะไร)
+// หัวตารางเดิม 6 คอลัมน์ยังอยู่ที่เดิม คอลัมน์ที่ยังไม่มีจะถูกเติมต่อท้ายให้เอง
+const TRADES_TAB_ = 'Trades';
+const TRADES_HEADERS_ = ['วันที่', 'ประเภท', 'หลักทรัพย์', 'ราคา', 'จำนวน', 'มูลค่า(THB)', 'ค่าธรรมเนียม', 'โบรกเกอร์', 'สกุลเงิน', 'Trade ID'];
+
+function tradesJson_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function tradesSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(TRADES_TAB_) || ss.insertSheet(TRADES_TAB_);
+  const lastCol = Math.max(sh.getLastColumn(), 1);
+  const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
+  while (headers.length && headers[headers.length - 1] === '') headers.pop();
+  const before = headers.length;
+  TRADES_HEADERS_.forEach(function (h) { if (headers.indexOf(h) === -1) headers.push(h); });
+  if (headers.length !== before) sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+  return { sh: sh, headers: headers };
+}
+
+function findTradeRow_(sh, idCol, id) {
+  const last = sh.getLastRow();
+  if (last < 2) return -1;
+  const ids = sh.getRange(2, idCol + 1, last - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) if (String(ids[i][0]).trim() === id) return i + 2;
+  return -1;
+}
+
+function handleAppendTrade_(p) {
+  const id = String(p.id || '').trim();
+  if (!id) return tradesJson_({ ok: false, error: 'missing id' });
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    const t = tradesSheet_();
+    const col = function (name) { return t.headers.indexOf(name); };
+    let r = findTradeRow_(t.sh, col('Trade ID'), id);
+    const row = r !== -1 ? t.sh.getRange(r, 1, 1, t.headers.length).getValues()[0] : new Array(t.headers.length).fill('');
+    const d = String(p.date || '').match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+    const num = function (v) { return v === '' || v == null || isNaN(Number(v)) ? '' : Number(v); };
+    row[col('วันที่')] = d ? new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3])) : (p.date || new Date());
+    row[col('ประเภท')] = p.type || '';
+    row[col('หลักทรัพย์')] = p.asset || '';
+    row[col('ราคา')] = num(p.price);
+    row[col('จำนวน')] = num(p.qty);
+    row[col('มูลค่า(THB)')] = num(p.valueThb);
+    row[col('ค่าธรรมเนียม')] = num(p.fee);
+    row[col('โบรกเกอร์')] = p.broker || '';
+    row[col('สกุลเงิน')] = p.currency || 'THB';
+    row[col('Trade ID')] = id;
+    const updated = r !== -1;
+    if (!updated) {
+      // แถวใหม่อยู่บนสุดเหมือนรายการเดิม (ใหม่ → เก่า)
+      if (t.sh.getLastRow() >= 2) t.sh.insertRowBefore(2);
+      r = 2;
+    }
+    t.sh.getRange(r, 1, 1, row.length).setValues([row]);
+    t.sh.getRange(r, col('วันที่') + 1).setNumberFormat('yyyy-mm-dd');
+    return tradesJson_({ ok: true, row: r, updated: updated });
+  } catch (err) {
+    return tradesJson_({ ok: false, error: err.message });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleDeleteTrade_(p) {
+  const id = String(p.id || '').trim();
+  if (!id) return tradesJson_({ ok: false, error: 'missing id' });
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    const t = tradesSheet_();
+    const r = findTradeRow_(t.sh, t.headers.indexOf('Trade ID'), id);
+    if (r !== -1) t.sh.deleteRow(r);
+    return tradesJson_({ ok: true, deleted: r !== -1 ? 1 : 0 });
+  } catch (err) {
+    return tradesJson_({ ok: false, error: err.message });
+  } finally {
+    lock.releaseLock();
   }
 }`;
   navigator.clipboard.writeText(code).then(() => showToast('คัดลอก AppScript Code แล้ว ✓'));
