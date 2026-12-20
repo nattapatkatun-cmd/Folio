@@ -1023,9 +1023,12 @@ async function executeDCA(i) {
       dateStr: new Date(dateISOVal).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }),
       dateISO: dateISOVal, broker: h.broker || '', dcaAuto: true
     };
-    if (window.FB) await window.FB.add('trades', trade);
+    let tradeId = null;
+    if (window.FB) { const ref = await window.FB.add('trades', trade); tradeId = ref && ref.id; }
     else { state.trades.unshift(trade); renderTrades(); }
     await syncHoldingFromTrade('BUY', d.ticker.toUpperCase(), price, qty, 1, h.broker || '');
+    // Sheet: ปรับ Qty/Avg Cost ใน Portfolio_NAV + เพิ่มแถวในแท็บ Trades เหมือนฟอร์มบันทึกธุรกรรม
+    p17SyncTradeToSheet(trade, tradeId).catch(e => console.error('p17SyncTradeToSheet:', e));
   } else {
     showToast('⚠️ ไม่พบราคาปัจจุบันของ ' + d.ticker + ' — บันทึกแค่การเลื่อนวันถัดไป');
   }
@@ -1516,22 +1519,21 @@ async function saveTrade() {
     if (window.FB) await window.FB.update('trades', editId, data);
     await syncHoldingFromTrade(type, asset, price, qty, 1, broker);
     showToast(`✅ แก้ไข trade ${asset} แล้ว`);
-    // Sheet: ย้อน trade เดิมก่อน แล้วค่อยส่งตัวใหม่ (ต้องเรียงลำดับ ไม่งั้น avg cost เพี้ยน)
-    (async () => {
-      if (old) await p17PostTradeToSheet(old, true);
-      await p17PostTradeToSheet(data);
-    })().catch(e => console.error('p17PostTradeToSheet:', e));
+    // Sheet: ย้อน trade เดิมก่อน แล้วค่อยส่งตัวใหม่ (ต้องเรียงลำดับ ไม่งั้น avg cost เพี้ยน) แล้วเขียนทับแถวเดิมในแท็บ Trades
+    p17SyncTradeToSheet(data, editId, old).catch(e => console.error('p17SyncTradeToSheet:', e));
   } else {
     // ADD MODE
+    let tradeId = null;
     if (window.FB) {
-      await window.FB.add('trades', data);
+      const ref = await window.FB.add('trades', data);
+      tradeId = ref && ref.id;
     } else {
       state.trades.unshift(data);
       renderTrades();
     }
     const synced = await syncHoldingFromTrade(type, asset, price, qty, 1, broker);
     showToast(synced ? `✅ ${type==='BUY'?'ซื้อ':'ขาย'} ${asset} — อัพเดต port แล้ว` : `✅ บันทึก ${type} ${asset} (ไม่พบ holding — port ไม่เปลี่ยน)`);
-    p17PostTradeToSheet(data).catch(e => console.error('p17PostTradeToSheet:', e));
+    p17SyncTradeToSheet(data, tradeId).catch(e => console.error('p17SyncTradeToSheet:', e));
   }
   closeModal('trade-modal');
   const _tfc = document.getElementById('t-fee'); if (_tfc) _tfc.value = '';
@@ -1579,7 +1581,7 @@ async function deleteTrade(id) {
   if (!confirm('ลบ trade นี้? holdings จะถูกปรับตาม')) return;
   const t = state.trades.find(t => t.id === id);
   if (t) await syncHoldingFromTrade(t.type, t.asset, t.price, t.qty, -1, t.broker);
-  if (t) p17PostTradeToSheet(t, true).catch(e => console.error('p17PostTradeToSheet:', e));
+  if (t) p17RemoveTradeFromSheet(t, id).catch(e => console.error('p17RemoveTradeFromSheet:', e));
   if (window.FB && id) {
     await window.FB.del('trades', id);
   } else {
