@@ -71,7 +71,8 @@ test('การ์ดกอง: % เปลี่ยนตามช่วงท�
   s.sgSaveFundSeries(a.key, t, c, TODAY, '');
   s.sgRenderHeldFunds();
   assert.equal(els.sgFundWrap.style.display, '');
-  assert.match(els.sgFundRanges.innerHTML, /class="sg-rng on"[^>]*>1Y</); // ค่าเริ่มต้น 1 ปี
+  assert.match(els.sgFundRanges.innerHTML, /class="sg-rng on"[^>]*>6M</); // ค่าเริ่มต้น 6 เดือน
+  s.sgSetFundRange('1Y');
   const html = els.sgFundGrid.innerHTML;
   const yearAgo = new Date(t[t.length - 1]); yearAgo.setMonth(yearAgo.getMonth() - 12);
   const i0 = t.findIndex(x => x >= yearAgo.getTime());
@@ -101,16 +102,50 @@ test('ไม่มีกองทุน: ซ่อนส่วนนี้ · �
   none.s.sgRenderHeldFunds();
   assert.equal(none.els.sgFundWrap.style.display, 'none');
 
-  const { s, els, timers } = env([KF]);
+  const { s, els, timers, store } = env([KF]);
   s.sgRenderHeldFunds();
   assert.match(els.sgFundGrid.innerHTML, /กำลังโหลด/);
-  assert.equal(timers.length, 0, 'ก่อนรอบโหลดแรกจบต้องไม่ยิงเอง');
+  assert.equal(timers.length, 0, 'ก่อนเริ่มแอปเสร็จต้องไม่ยิงเอง');
   vm.runInContext('_sgFundAuto = true', s);
   s.sgRenderHeldFunds();
-  assert.equal(timers.length, 1);
+  assert.equal(timers.length, 1, 'ยังไม่เคยลองแท็บ History วันนี้ → โหลด');
+  // ลอง Sheet แล้ว (ไม่มีกองนี้) และ ก.ล.ต. error → รอให้กดลองใหม่
+  store.folio_sgFundSeries = JSON.stringify({ date: TODAY, f: {}, sheetTried: true });
   const key = s.sgHeldFundList()[0].key;
   s.window._sgData[key] = { status: 'error', err: 'หา proj_id ไม่เจอ' };
   s.sgRenderHeldFunds();
   assert.equal(timers.length, 1, 'กองที่ error รอให้กดลองใหม่');
   assert.match(els.sgFundGrid.innerHTML, /sgRetryHeldFund/);
+  assert.match(els.sgFundGrid.innerHTML, /ไม่มีกองนี้ในแท็บ History/);
+  assert.match(els.sgFundGrid.innerHTML, /ก\.ล\.ต\.: หา proj_id ไม่เจอ/);
+});
+
+test('แท็บ History ใน Sheet: เรียก action=nav_history แล้วจับคู่ชื่อกอง (ไม่สนวงเล็บ/ช่องว่าง) เก็บเป็นกราฟ', async () => {
+  const { s, els } = env([KF, { type: 'fund', name: 'K-ATECH', shares: 10, avgPrice: 9 }]);
+  const urls = [];
+  s.window._PORTFOLIO_SHEET_URL = 'https://script.example/exec';
+  s.fetch = async u => { urls.push(u); return { json: async () => ({ ok: true, series: {
+    'K-US500X-A(A)': [['2026-12-17', 14.9344], ['2026-12-16', 14.8], ['bad', 1]],
+    'SCBGOLD': [['2026-12-17', 20]],
+  } }) }; };
+  s.AbortController = AbortController; s.clearTimeout = () => {};
+  await s.sgLoadSheetNav(s.sgHeldFundList());
+  assert.deepEqual(urls, ['https://script.example/exec?action=nav_history']);
+  const a = s.sgHeldFundList()[0];
+  const ser = JSON.parse(JSON.stringify(s.sgFundSeriesFor(a.key)));
+  assert.deepEqual(ser.c, [14.8, 14.9344]); // เรียงวันที่ ตัดแถวเสีย
+  assert.equal(ser.src, 'sheet');
+  assert.equal(s.sgFundSeriesFor(s.sgHeldFundList()[1].key), null, 'K-ATECH ไม่มีในแท็บ History');
+  s.sgRenderHeldFunds();
+  assert.match(els.sgFundGrid.innerHTML, /· Sheet/);
+});
+
+test('Apps Script รุ่นเก่า (ยังไม่มี nav_history) ตอบ holdings ปกติ → บอกให้อัปเดต และไม่ลองซ้ำวันเดียวกัน', async () => {
+  const { s, timers } = env([KF]);
+  s.window._PORTFOLIO_SHEET_URL = 'https://script.example/exec';
+  s.fetch = async () => ({ json: async () => ({ timestamp: 'x', holdings: [] }) });
+  s.AbortController = AbortController; s.clearTimeout = () => {};
+  await s.sgLoadSheetNav(s.sgHeldFundList());
+  assert.equal(vm.runInContext('_sgSheetNavErr', s), 'Apps Script ยังไม่มีคำสั่ง nav_history');
+  assert.equal(s.sgFundSeriesCache().sheetTried, true);
 });

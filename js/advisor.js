@@ -1254,6 +1254,8 @@ function p17CopyAppScript() {
   // แท็บ Trades: 1 trade = 1 แถว (ดู handleAppendTrade_ / handleDeleteTrade_ ด้านล่าง)
   if (e.parameter && e.parameter.action === 'append_trade') return handleAppendTrade_(e.parameter);
   if (e.parameter && e.parameter.action === 'delete_trade') return handleDeleteTrade_(e.parameter);
+  // กราฟกองทุนในหน้าภาพรวมตลาด: NAV ย้อนหลังจากแท็บ History
+  if (e.parameter && e.parameter.action === 'nav_history') return handleNavHistory_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const navSheet = ss.getSheetByName('Portfolio_NAV');
   const navData = navSheet.getDataRange().getValues();
@@ -1462,6 +1464,35 @@ function handleDeleteTrade_(p) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ===== Folio: NAV ย้อนหลังจากแท็บ History (ใช้วาดกราฟกองทุนในหน้าภาพรวมตลาด) =====
+// ตอบ { ok: true, series: { "<Asset>": [["YYYY-MM-DD", ราคา], ...] } } วันละ 1 จุด = ราคาล่าสุดของวันนั้น (เวลาไทย)
+function handleNavHistory_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('History');
+  if (!sh) return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Sheet "History" not found' })).setMimeType(ContentService.MimeType.JSON);
+  const last = sh.getLastRow();
+  const vals = last >= 2 ? sh.getRange(2, 1, last - 1, 3).getValues() : [];
+  const byAsset = {};
+  vals.forEach(function (r) {
+    const asset = String(r[1] || '').trim();
+    const price = Number(r[2]);
+    if (!asset || !(price > 0)) return;
+    let day = '';
+    if (r[0] && typeof r[0].getTime === 'function') {
+      day = new Date(r[0].getTime() + 7 * 3600000).toISOString().slice(0, 10); // เวลาไทย
+    } else {
+      const m = String(r[0]).match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/); // เผื่อเป็นข้อความ d/m/yyyy
+      if (m) day = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+    }
+    if (!day) return;
+    (byAsset[asset] = byAsset[asset] || {})[day] = price; // แถวหลังของวันเดียวกันทับแถวก่อน
+  });
+  const series = {};
+  Object.keys(byAsset).forEach(function (a) {
+    series[a] = Object.keys(byAsset[a]).sort().map(function (d) { return [d, byAsset[a][d]]; });
+  });
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, series: series })).setMimeType(ContentService.MimeType.JSON);
 }`;
   navigator.clipboard.writeText(code).then(() => showToast('คัดลอก AppScript Code แล้ว ✓'));
 }
