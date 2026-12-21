@@ -687,6 +687,8 @@ function setDate() {
 
 // --- Render Holdings ---
 function renderHoldings() {
+  // กราฟกองทุนในการ์ดภาพรวมตลาด (js/signals.js) ใช้รายการกองชุดเดียวกัน — วาดใหม่ทุกครั้งที่ holdings เปลี่ยน
+  if (typeof sgRenderHeldFunds === 'function') setTimeout(sgRenderHeldFunds, 0);
   var el = document.getElementById('holdingsList');
   if (!state.holdings.length) {
     el.innerHTML = '<div class="empty" style="padding:20px 0;"><div style="font-size:28px;margin-bottom:8px;">📭</div><div style="color:var(--text2);font-size:13px;margin-bottom:12px;">ยังไม่มีหลักทรัพย์</div><button onclick="openHoldingModal()" class="btn-primary" style="font-size:12px;padding:7px 16px;">+ เพิ่มหลักทรัพย์แรก</button></div>';
