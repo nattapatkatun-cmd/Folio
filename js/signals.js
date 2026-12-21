@@ -358,11 +358,21 @@ function sgProjCache() { try { return JSON.parse(localStorage.getItem('folio_sgP
 async function sgResolveFund(name) {
   const cache = sgProjCache(); const k = sgNorm(name);
   if (cache[k]) return cache[k];
-  // ลองชื่อเต็มก่อน แล้วค่อยตัด suffix ของคลาส (เช่น -A, -SSF, (A))
-  const tries = [name.trim(), name.trim().replace(/\s*\([^)]*\)\s*$/, ''), name.trim().replace(/-[A-Z0-9]{1,6}$/i, '')].filter((v, i, a) => v && a.indexOf(v) === i);
-  for (const q of tries) {
+  // ลองชื่อเต็มก่อน แล้วค่อยตัดคลาสท้ายชื่อ เช่น "(A)", "-A", "-SSF"
+  // ตัดเฉพาะเมื่อส่วนที่เหลือยังเป็นชื่อกอง (มี "-" หรือยาว ≥ 5 ตัว) — เดิม "K-ATECH" ถูกตัดเหลือ "K" แล้วไปค้นทั้ง บลจ.
+  const base = name.trim(), noParen = base.replace(/\s*\([^)]*\)\s*$/, '');
+  const tries = [base, noParen];
+  [base, noParen].forEach(v => { const m = v.match(/^(.+)-[A-Z0-9]{1,6}$/i); if (m && (m[1].includes('-') || m[1].length >= 5)) tries.push(m[1]); });
+  let lastErr = '';
+  for (const q of tries.filter((v, i, a) => v && a.indexOf(v) === i)) {
     const d = await sgFetch('fund_search=' + encodeURIComponent(q));
-    if (d.error) { if (/SEC_KEY|Worker/.test(d.error)) return { error: d.error }; continue; }
+    if (d.error) {
+      if (/SEC_KEY|Worker|หมดเวลา/.test(d.error)) return { error: d.error };
+      lastErr = sgSecErr(d);
+      // key ใช้ไม่ได้/ไม่ได้ subscribe → ชื่ออื่นก็ไม่ผ่าน ไม่ต้องลองต่อ
+      if (d.status === 401 || d.status === 403 || /\b40[13]\b/.test(d.v2 || '')) return { error: 'SEC ไม่ให้ค้นกองทุนด้วย key นี้ (' + lastErr + ')' };
+      continue;
+    }
     const funds = d.funds || [];
     if (!funds.length) continue;
     const exact = funds.find(f => sgNorm(f.abbr) === sgNorm(q)) || funds.find(f => sgNorm(f.abbr) === k) || funds[0];
@@ -370,7 +380,14 @@ async function sgResolveFund(name) {
     cache[k] = res; localStorage.setItem('folio_sgProj', JSON.stringify(cache));
     return res;
   }
-  return { error: 'หา proj_id ของ "' + name + '" ไม่เจอใน SEC' };
+  return { error: 'หา proj_id ของ "' + name + '" ไม่เจอใน SEC' + (lastErr ? ' (' + lastErr + ')' : '') };
+}
+// สรุปคำตอบ error จาก Worker ให้สั้นพออ่านในการ์ด: V2 กับ V1 ตอบอะไร
+function sgSecErr(d) {
+  const parts = [];
+  if (d.v2) parts.push('V2 ' + String(d.v2).slice(0, 60));
+  if (d.v1) parts.push('V1 ' + String(d.v1).slice(0, 60));
+  return parts.length ? parts.join(' · ') : String(d.error || '');
 }
 
 async function sgLoadAsset(a) {

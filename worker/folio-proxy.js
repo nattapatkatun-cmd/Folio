@@ -190,7 +190,7 @@ async function handle(req, env, ctx) {
         let v2 = '';
         // V2
         try {
-          const r = await fetch('https://api.sec.or.th/v2/fund/general-info/profiles?project_info=' + encodeURIComponent(q), { headers: secHeaders });
+          const r = await fetch('https://api.sec.or.th/v2/fund/general-info/profiles?page_size=100&project_info=' + encodeURIComponent(q), { headers: secHeaders });
           v2 = 'HTTP ' + r.status;
           if (!r.ok) v2 += ' ' + (await r.text()).slice(0, 120).replace(/\s+/g, ' ');
           if (r.ok) {
@@ -207,6 +207,8 @@ async function handle(req, env, ctx) {
             const rows = pickRows(await r.json());
             if (rows.length) return { source: 'v1', funds: rows.map(f => ({ proj_id: f.proj_id, abbr: f.proj_abbr_name, name: f.proj_name_th || f.proj_name_en, cls: '' })) };
           }
+          // ไม่ log key — แค่สถานะที่ SEC ตอบ ดูได้ใน Workers Logs
+          console.log('fund_search miss', q, '| v2', v2, '| v1 HTTP', r.status);
           return { error: r.status === 401 ? 'invalid key (401)' : 'not found', status: r.status, v2, v1: 'HTTP ' + r.status + ' ' + (await r.text()).slice(0, 120).replace(/\s+/g, ' ') };
         } catch (e) { return { error: e.message }; }
       }, j);
@@ -218,20 +220,22 @@ async function handle(req, env, ctx) {
       const proj = p.get('nav_hist'), from = p.get('from'), to = p.get('to'), cls = p.get('cls') || '';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to || '')) return j({ error: 'from/to must be YYYY-MM-DD' });
       return cached(req, ctx, 3 * 3600, async () => {
+        // หน้าละ 100 แถว ส่งต่อด้วย next_cursor (ชื่อพารามิเตอร์ตามเอกสาร SEC V2 — เดิมส่ง "cursor" ซึ่ง SEC ไม่รู้จัก ได้หน้าแรกซ้ำ ๆ)
         const rows = []; let cursor = ''; let status = 0;
         for (let page = 0; page < 40; page++) {
-          let url = 'https://api.sec.or.th/v2/fund/daily-info/nav?proj_id=' + encodeURIComponent(proj) +
+          let url = 'https://api.sec.or.th/v2/fund/daily-info/nav?page_size=100&proj_id=' + encodeURIComponent(proj) +
             '&start_nav_date=' + from + '&end_nav_date=' + to;
           if (cls) url += '&fund_class_name=' + encodeURIComponent(cls);
-          if (cursor) url += '&cursor=' + encodeURIComponent(cursor);
+          if (cursor) url += '&next_cursor=' + encodeURIComponent(cursor);
           const r = await fetch(url, { headers: secHeaders });
           status = r.status;
           if (r.status === 204) break;
           if (!r.ok) return { error: 'SEC ' + r.status, status: r.status, raw: (await r.text()).substring(0, 200) };
           const d = await r.json();
           pickRows(d).forEach(x => rows.push({ d: x.nav_date, v: Number(x.last_val), cls: x.fund_class_name || '' }));
-          cursor = d && (d.next_cursor || (d.pagination && d.pagination.next_cursor)) || '';
-          if (!cursor) break;
+          const next = d && (d.next_cursor || (d.pagination && d.pagination.next_cursor)) || '';
+          if (!next || next === cursor) break; // กันวนหน้าเดิม
+          cursor = next;
         }
         return { proj, rows, status };
       }, j);
@@ -244,7 +248,7 @@ async function handle(req, env, ctx) {
       const to = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
       const from = new Date(Date.now() - 3 * 365 * 86400000).toISOString().slice(0, 10);
       return cached(req, ctx, 12 * 3600, async () => {
-        const r = await fetch('https://api.sec.or.th/v2/fund/daily-info/dividend-history?proj_id=' + encodeURIComponent(proj) +
+        const r = await fetch('https://api.sec.or.th/v2/fund/daily-info/dividend-history?page_size=100&proj_id=' + encodeURIComponent(proj) +
           '&start_dividend_date=' + from + '&end_dividend_date=' + to, { headers: secHeaders });
         if (r.status === 204) return { proj, rows: [] };
         if (!r.ok) return { error: 'SEC ' + r.status, status: r.status };
