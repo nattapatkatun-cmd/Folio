@@ -144,3 +144,20 @@ test('GAS: ยังไม่มีแท็บ Trades → สร้างพร
   assert.equal(g.sheets.Trades.data[1][9], 'abc123');
   assert.equal(g.get({ action: 'append_trade' }).ok, false);
 });
+
+test('GAS nav_history: วันละ 1 จุดต่อกอง (ราคาล่าสุดของวันตามเวลาไทย) เรียงวันที่ ข้ามแถวไม่มีราคา', () => {
+  const at = s => new Date(s); // เวลา UTC ชัดเจน
+  const g = gasEnv({ History: [
+    ['Snapshot Date', 'Asset', 'Price', 'Qty', 'Market Value', 'Allocation %', 'Source'],
+    [at('2026-12-16T04:00:00Z'), 'K-VIETNAM', 12.9, 0, '', 0, ''],
+    [at('2026-12-16T10:00:00Z'), 'K-VIETNAM', 13.0, 0, '', 0, ''],   // 17:00 ไทย วันเดียวกัน → ใช้ตัวนี้
+    [at('2026-12-16T18:00:00Z'), 'K-VIETNAM', 13.1, 0, '', 0, ''],   // 01:00 ไทย = วันที่ 17
+    [at('2026-12-16T10:00:00Z'), 'SCBGOLDH', '', 0, '', 0, ''],
+    ['18/4/2026, 23:35:29', 'SCBGOLDH', 21.5254, 0, '', 0, ''],
+  ] });
+  const r = g.get({ action: 'nav_history' });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.series['K-VIETNAM'], [['2026-12-16', 13.0], ['2026-12-17', 13.1]]);
+  assert.deepEqual(r.series.SCBGOLDH, [['2026-04-18', 21.5254]]);
+  assert.equal(gasEnv({}).get({ action: 'nav_history' }).ok, false);
+});
