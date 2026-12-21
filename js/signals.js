@@ -405,6 +405,7 @@ async function sgLoadAsset(a) {
       const dv = await sgFetch('dividend=' + encodeURIComponent(pr.proj_id));
       if (!dv.error && Array.isArray(dv.rows)) divs = dv.rows.filter(r => !clsPicked || !r.cls || sgNorm(r.cls) === sgNorm(clsPicked) || clsNames.length <= 1);
       window._sgData[a.key] = { status: 'ok', a: an, meta: { proj: pr, cls: clsPicked, clsWarn, navDate: rows[rows.length - 1].d, divs, currency: 'THB' } };
+      sgSaveFundSeries(a.key, t, c, rows[rows.length - 1].d, clsPicked);
     } else {
       const d = await sgFetch('chart=' + encodeURIComponent(a.sym) + '&range=10y', 30000);
       if (d.error || !Array.isArray(d.c)) throw new Error(d.error || 'Worker ยังไม่รองรับ ?chart');
@@ -427,7 +428,7 @@ async function sgLoadAll(force) {
   const queue = list.filter(a => !window._sgData[a.key] || window._sgData[a.key].status !== 'ok');
   // ทีละ 3 ตัว กันยิง Worker พร้อมกันเยอะเกิน
   const workers = [0, 1, 2].map(async () => {
-    while (queue.length) { const a = queue.shift(); await sgLoadAsset(a); sgRenderList(); }
+    while (queue.length) { const a = queue.shift(); await sgLoadAsset(a); sgRenderList(); if (a.kind === 'fund') sgRenderHeldFunds(); }
   });
   await Promise.all(workers);
   _sgLoading = false;
@@ -435,6 +436,8 @@ async function sgLoadAll(force) {
   sgBuildDivEvents(list);
   if (typeof renderDCA === 'function') renderDCA();
   sgRenderList();
+  _sgFundAuto = true;
+  sgRenderHeldFunds();
 }
 
 // สรุปสั้น ๆ เก็บไว้ใช้กับตาราง DCA และ prompt ของ Gemini โดยไม่ต้องโหลดใหม่
@@ -697,6 +700,137 @@ function sgRemoveWatch(sym) {
   const el = document.getElementById('sgDetail'); if (el && !window._sgOpen) el.innerHTML = '';
 }
 
+// ─────────────── ภาพรวมตลาด: กราฟ NAV ของกองทุนที่ถือ ───────────────
+// ใช้ NAV ย้อนหลังจาก ก.ล.ต. ชุดเดียวกับหน้า 📡 สัญญาณ (sgLoadAsset) — เก็บสำเนาไว้ในเครื่องวันละครั้ง
+// เปิดแอปซ้ำในวันเดียวกันจึงไม่ยิง Worker ใหม่ (NAV ประกาศวันละครั้งอยู่แล้ว)
+const SG_FUND_RANGES = [['1M', 1, '1 เดือน'], ['3M', 3, '3 เดือน'], ['6M', 6, '6 เดือน'], ['1Y', 12, '1 ปี'], ['3Y', 36, '3 ปี'], ['5Y', 60, '5 ปี']];
+function sgFundRange() {
+  const r = localStorage.getItem('folio_sgFundRange');
+  return SG_FUND_RANGES.find(x => x[0] === r) || SG_FUND_RANGES[3];
+}
+function sgSetFundRange(r) { localStorage.setItem('folio_sgFundRange', r); sgRenderHeldFunds(); }
+
+function sgFundSeriesCache() {
+  try { const o = JSON.parse(localStorage.getItem('folio_sgFundSeries') || 'null'); if (o && o.date === todayISO() && o.f) return o; } catch (e) {}
+  return { date: todayISO(), f: {} };
+}
+// t เก็บเป็น "ชั่วโมง" (ms / 3600000) ให้ไฟล์เล็ก — NAV เป็นเวลาเที่ยงคืนไทย = ชั่วโมงลงตัว ไม่เพี้ยน
+function sgSaveFundSeries(key, t, c, navDate, cls) {
+  const o = sgFundSeriesCache();
+  o.f[key] = { t: t.map(x => Math.round(x / 3600000)), c: c.map(v => +Number(v).toPrecision(8)), navDate, cls: cls || '' };
+  try { localStorage.setItem('folio_sgFundSeries', JSON.stringify(o)); } catch (e) {} // เต็มก็ไม่เป็นไร ใช้ข้อมูลในหน่วยความจำ
+}
+function sgFundSeriesFor(key) {
+  const s = window._sgData[key];
+  if (s && s.status === 'ok' && s.a && s.a.series) return { t: s.a.series.t, c: s.a.series.c, navDate: s.meta.navDate, cls: s.meta.cls };
+  const f = sgFundSeriesCache().f[key];
+  if (f && Array.isArray(f.t) && f.t.length === f.c.length && f.t.length > 1) return { t: f.t.map(h => h * 3600000), c: f.c, navDate: f.navDate, cls: f.cls };
+  return null;
+}
+
+// กองที่ถืออยู่ (รวมหลายโบรกเกอร์เป็นตัวเดียว) + ต้นทุนเฉลี่ยต่อหน่วยแบบถ่วงน้ำหนัก
+function sgHeldFundList() {
+  const by = {}, out = [];
+  (state.holdings || []).forEach(h => {
+    if (h.type !== 'fund' || !(Number(h.shares) > 0)) return;
+    const a = sgAssetFromHolding(h); if (!a) return;
+    if (!by[a.key]) { by[a.key] = Object.assign(a, { _sh: 0, _cost: 0 }); out.push(by[a.key]); }
+    const sh = Number(h.shares) || 0, avg = Number(h.avgPrice) || 0;
+    if (avg > 0 && (h.currency || 'THB') === 'THB') { by[a.key]._sh += sh; by[a.key]._cost += sh * avg; }
+  });
+  out.forEach(a => { a.avgCost = a._sh > 0 ? a._cost / a._sh : null; });
+  return out;
+}
+
+let _sgFundLoading = false;
+let _sgFundAuto = false; // true หลังรอบโหลดแรกจบ — จากนั้นกองที่เพิ่มเข้ามาใหม่จะโหลดเอง
+// โหลดเฉพาะกองที่ยังไม่มีข้อมูลวันนี้และยังไม่เคยลอง (ทีละ 2 กอง) — กองที่ error ใช้ปุ่ม "ลองใหม่"
+async function sgLoadHeldFunds() {
+  if (_sgFundLoading) return; _sgFundLoading = true;
+  const queue = sgHeldFundList().filter(a => !sgFundSeriesFor(a.key) && !window._sgData[a.key]);
+  await Promise.all([0, 1].map(async () => {
+    while (queue.length) { const a = queue.shift(); await sgLoadAsset(a); sgRenderHeldFunds(); }
+  }));
+  _sgFundLoading = false;
+  sgRenderHeldFunds();
+}
+function sgRetryHeldFund(key) {
+  const a = sgHeldFundList().find(x => x.key === key); if (!a) return;
+  const c = sgProjCache(); delete c[sgNorm(a.fundName)]; localStorage.setItem('folio_sgProj', JSON.stringify(c));
+  sgLoadAsset(a).then(sgRenderHeldFunds); sgRenderHeldFunds();
+}
+function sgOpenFundSignals(key) {
+  if (typeof showPage === 'function') showPage('signals');
+  window._sgOpen = null; sgOpen(key);
+  // วันนี้วาดการ์ดจากสำเนาในเครื่อง (ยังไม่มีผลวิเคราะห์ในหน่วยความจำ) → โหลดกองนี้ให้หน้าสัญญาณ
+  const s = window._sgData[key], a = sgHeldFundList().find(x => x.key === key);
+  if (a && !_sgLoading && (!s || s.status === 'error')) sgLoadAsset(a).then(() => { sgRenderList(); sgRenderHeldFunds(); });
+}
+
+function sgRenderHeldFunds() {
+  const wrap = document.getElementById('sgFundWrap'), g = document.getElementById('sgFundGrid');
+  if (!wrap || !g) return;
+  const list = sgHeldFundList();
+  if (!list.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  const rng = sgFundRange();
+  const chips = document.getElementById('sgFundRanges');
+  if (chips) chips.innerHTML = SG_FUND_RANGES.map(r => '<button class="sg-rng' + (r[0] === rng[0] ? ' on' : '') + '" onclick="sgSetFundRange(\'' + r[0] + '\')">' + r[0] + '</button>').join('');
+  g.innerHTML = list.map(a => sgFundCard(a, rng)).join('');
+  // หน้า 📡 สัญญาณกำลังโหลดทั้งชุดอยู่ → รอให้จบก่อน ไม่ยิงซ้ำ
+  if (_sgFundAuto && !_sgLoading && !_sgFundLoading && list.some(a => !sgFundSeriesFor(a.key) && !window._sgData[a.key])) setTimeout(sgLoadHeldFunds, 0);
+}
+
+function sgFundCard(a, rng) {
+  const S = sgFundSeriesFor(a.key), st = window._sgData[a.key];
+  const name = '<div class="sg-mlabel" title="' + esc(a.label) + '">' + esc(a.label) + '</div>';
+  if (!S) {
+    if (st && st.status === 'error') return '<div class="sg-mcard sg-fcard sg-err">' + name + '<div class="sg-msub sg-t-bad" style="margin:4px 0;">⚠️ ' + esc(st.err) + '</div>' +
+      '<button class="sg-btn" data-k="' + esc(a.key) + '" onclick="sgRetryHeldFund(this.dataset.k)">ลองใหม่</button></div>';
+    return '<div class="sg-mcard sg-fcard">' + name + '<div class="sg-mval sg-muted">กำลังโหลด…</div></div>';
+  }
+  const n = S.c.length, last = S.c[n - 1], lastT = S.t[n - 1];
+  const start = new Date(lastT); start.setMonth(start.getMonth() - rng[1]);
+  let from = S.t.findIndex(x => x >= start.getTime()); if (from < 0 || from > n - 2) from = Math.max(0, n - 2);
+  const short = S.t[0] > start.getTime() + 7 * 86400000; // ข้อมูลมีไม่ถึงช่วงที่เลือก
+  const chg = (last / S.c[from] - 1) * 100;
+  const d1 = n >= 2 ? (last / S.c[n - 2] - 1) * 100 : null;
+  const tone = Math.abs(chg) < 0.05 ? 'flat' : chg > 0 ? 'good' : 'bad';
+  const t1 = d1 == null || Math.abs(d1) < 0.01 ? 'flat' : d1 > 0 ? 'good' : 'bad';
+  const vsCost = a.avgCost ? (last / a.avgCost - 1) * 100 : null;
+  const navTxt = S.navDate ? new Date(S.navDate + 'T00:00:00+07:00').toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' }) : '';
+  return '<div class="sg-mcard sg-fcard sg-' + tone + '" data-k="' + esc(a.key) + '" onclick="sgOpenFundSignals(this.dataset.k)" title="แตะเพื่อดูสัญญาณของกองนี้">' +
+    name +
+    '<div class="sg-mval">฿' + sgFmtNum(last, 4) + '</div>' +
+    '<div class="sg-mchg"><span class="sg-t-' + tone + '">' + rng[0] + ' ' + sgPct(chg) + '</span><span class="sg-t-' + t1 + '">วันล่าสุด ' + sgPct(d1) + '</span></div>' +
+    sgFundChartSVG(S.t.slice(from), S.c.slice(from), a.avgCost, tone) +
+    '<div class="sg-msub">NAV ' + esc(navTxt) + (vsCost != null ? ' · เทียบทุน <span class="sg-t-' + (vsCost >= 0 ? 'good' : 'bad') + '">' + sgPct(vsCost, 1) + '</span>' : '') +
+    (short ? ' · ข้อมูลมีตั้งแต่ ' + new Date(S.t[0]).toLocaleDateString('th-TH', { month: 'short', year: '2-digit' }) : '') + '</div>' +
+  '</div>';
+}
+
+// กราฟเส้น NAV + พื้นจาง ๆ + เส้นประต้นทุนเฉลี่ย (ถ้าอยู่ใกล้กรอบราคา)
+function sgFundChartSVG(t, c, cost, tone) {
+  if (c.length < 2) return '';
+  const step = Math.max(1, Math.ceil(c.length / 150)); // ลดจุดให้วาดเร็ว แต่เก็บจุดสุดท้ายไว้เสมอ
+  const idx = []; for (let i = 0; i < c.length; i += step) idx.push(i); if (idx[idx.length - 1] !== c.length - 1) idx.push(c.length - 1);
+  const v = idx.map(i => c[i]);
+  let mn = Math.min(...v), mx = Math.max(...v);
+  const rg0 = (mx - mn) || mx * 0.01 || 1;
+  const showCost = cost > 0 && cost > mn - rg0 * 0.5 && cost < mx + rg0 * 0.5;
+  if (showCost) { mn = Math.min(mn, cost); mx = Math.max(mx, cost); }
+  const W = 100, H = 46, rg = (mx - mn) || rg0;
+  const X = k => (k / (v.length - 1) * W).toFixed(2);
+  const Y = y => (H - 2 - (y - mn) / rg * (H - 4)).toFixed(2);
+  const pts = v.map((y, k) => X(k) + ',' + Y(y)).join(' ');
+  const col = tone === 'good' ? 'var(--green)' : tone === 'bad' ? 'var(--red)' : 'var(--text3)';
+  return '<svg class="sg-fchart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="กราฟ NAV">' +
+    '<polygon points="0,' + H + ' ' + pts + ' ' + W + ',' + H + '" fill="' + col + '" opacity="0.1"/>' +
+    (showCost ? '<line x1="0" x2="' + W + '" y1="' + Y(cost) + '" y2="' + Y(cost) + '" stroke="var(--text3)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>' : '') +
+    '<polyline fill="none" stroke="' + col + '" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="' + pts + '"/>' +
+    '</svg>';
+}
+
 // ─── เริ่มทำงาน ───
 let _sgSignalsStarted = false;
 function sgOnShowSignals() {
@@ -711,5 +845,6 @@ function sgOnShowSignals() {
   const t0 = Date.now();
   while (!window._holdingsLoaded && Date.now() - t0 < 8000) await new Promise(r => setTimeout(r, 300));
   const S = sgGetSummary();
-  if (!S || S.date !== todayISO()) sgOnShowSignals();
+  if (!S || S.date !== todayISO()) { sgRenderHeldFunds(); sgOnShowSignals(); }
+  else { _sgFundAuto = true; sgRenderHeldFunds(); }
 })();
