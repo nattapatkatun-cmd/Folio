@@ -1194,6 +1194,32 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     } catch (e) { failed++; console.log('FAIL แอปเฟส 3 ล็อก', (e.stack || e.message).split('\n').slice(0, 9).join(' ')); }
     await b.close();
   }
+  { // แอปเฟส 4: การ์ด Worker — ลบ key ได้หลังตรวจผ่านเท่านั้น
+    const s = await lib.open(null, '', { fake: true });
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    let check = [501, { folio: 'not_set', error: {} }], gem = [200, { candidates: [{ content: { parts: [{ text: 'ok' }] } }] }]; const auth = [];
+    await s.p.route('https://folio-proxy.ojo0308.workers.dev/**', r => {
+      const u = r.request().url(); const [st, b] = u.includes('check=') ? check : u.includes('gemini=') ? gem : [200, {}];
+      if (/check=|gemini=/.test(u)) auth.push(r.request().headers().authorization);
+      r.fulfill({ status: st, headers: cors, contentType: 'application/json', body: JSON.stringify(b) });
+    });
+    const run = () => s.p.evaluate(async () => { await wkCheck(); return { out: document.getElementById('wkOut').textContent, del: document.getElementById('wkForgetBtn').style.display !== 'none', on: localStorage.getItem('folio_WORKER_KEYS') }; });
+    try {
+      await s.p.evaluate(() => { showPage('settings'); localStorage.setItem('folio_GEMINI_KEY_0', 'k0'); localStorage.setItem('folio_AV_KEY_0', 'a0'); return loadSettings(); });
+      let r = await run(); assert.match(r.out, /ยังไม่ได้ตั้ง Secret/); assert.ok(!r.del && !r.on);
+      check = [200, { price: 1 }]; r = await run(); assert.match(r.out, /เวอร์ชันเก่า/); assert.ok(!r.del);
+      check = [200, { ok: true, gemini: 2, av: 0 }]; const good = gem; gem = [400, { error: { message: 'User location is not supported' } }];
+      r = await run(); assert.match(r.out, /ตำแหน่ง/); assert.ok(!r.del && !r.on);
+      gem = good; r = await run(); assert.match(r.out, /ใช้ได้.*AV_KEYS/); assert.ok(!r.del);
+      check = [200, { ok: true, gemini: 2, av: 1 }]; r = await run(); assert.ok(r.del && r.on === '1');
+      if (process.env.SHOT) await s.p.locator('#wkCard').screenshot({ path: process.env.SHOT });
+      assert.ok(auth.length && auth.every(a => a === 'Bearer tok'));
+      s.p.once('dialog', d => d.accept());
+      assert.deepEqual(await s.p.evaluate(async () => { wkForgetKeys(); await saveSettings(); return [wkLocalKeys(), document.getElementById('wkForgetBtn').style.display]; }), [0, 'none']);
+      passed++; console.log('PASS แอปเฟส 4: ตรวจ Worker ก่อน จึงลบ key ออกจากเครื่องได้');
+    } catch (e) { failed++; console.log('FAIL แอปเฟส 4', (e.stack || e.message).split('\n').slice(0, 9).join(' ')); }
+    errors.push(...s.errors); await s.b.close();
+  }
   if (errors.length) { failed++; console.log('FAIL: มี JS error ' + errors.length + ' รายการ'); }
   console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL ${passed} PASSED`);
   process.exit(failed ? 1 : 0);

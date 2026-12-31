@@ -13,6 +13,13 @@
 //
 // Secret ที่ต้องตั้ง (Cloudflare → Worker → Settings → Variables and Secrets):
 //   SEC_KEY = subscription key ของ api-portal.sec.or.th   (ห้ามใส่ในโค้ด)
+//
+// เส้นทางส่วนตัว (เฟส 4) — ต้องแนบ Authorization: Bearer <Firebase ID Token> ของเจ้าของ:
+//   GET  ?check=1                    → { ok, gemini, av } จำนวน key ที่ตั้งไว้ (ไม่มีค่า key)
+//   POST ?gemini=MODEL               → ส่ง body ต่อให้ Gemini generateContent
+//   GET  ?av=daily|weekly&symbol=SYM → ราคาย้อนหลังจาก Alpha Vantage
+//   Secret: OWNER_UID, GEMINI_KEYS, AV_KEYS (หลาย key คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่)
+//   ถ้า Worker เป็นฝ่ายปฏิเสธเอง คำตอบมีฟิลด์ folio: signin | not_owner | not_set | bad_request | upstream
 
 const YH = 'https://query1.finance.yahoo.com/v8/finance/chart/';
 const UA = { 'User-Agent': 'Mozilla/5.0' };
@@ -56,8 +63,9 @@ async function handle(req, env, ctx) {
     const j = (o, ttl) => new Response(JSON.stringify(o), {
       headers: ttl ? { ...h, 'Cache-Control': 'public, max-age=' + ttl } : h,
     });
-    if (req.method === 'OPTIONS') return new Response(null, { headers: { 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Max-Age': '86400' } });
+    if (req.method === 'OPTIONS') return new Response(null, { headers: { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
     const p = new URL(req.url).searchParams;
+    if (p.has('check') || p.has('gemini') || p.has('av')) return ownerRoute(req, env || {}, ctx, p);
     const SEC_KEY = env && env.SEC_KEY ? String(env.SEC_KEY).trim() : '';  // ตัดช่องว่าง/ขึ้นบรรทัดที่ติดมาตอนวาง
     const secHeaders = { accept: 'application/json', 'Ocp-Apim-Subscription-Key': SEC_KEY || '' };
 
@@ -260,6 +268,122 @@ async function handle(req, env, ctx) {
     }
 
     return j({ error: 'unknown route' });
+}
+
+// ─── เส้นทางส่วนตัว (เฟส 4) ───
+const FB_PROJECT = 'folio-5fcd0';
+const FB_JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-3.6-flash', 'gemini-3.8-flash']; // รุ่นที่แอปใช้ (js/advisor.js, js/bill.js)
+const GEMINI_MAX_BYTES = 21 * 1024 * 1024;
+const AV_FN = { daily: 'TIME_SERIES_DAILY&outputsize=compact', weekly: 'TIME_SERIES_WEEKLY' };
+
+function privateJson(o, status) {
+  return new Response(JSON.stringify(o), { status: status || 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+}
+function refuse(status, folio, message) { return privateJson({ folio, error: { status: 'FOLIO_' + folio.toUpperCase(), message } }, status); }
+function secretList(v) { return String(v || '').split(/[\s,]+/).filter(Boolean); }
+
+async function ownerRoute(req, env, ctx, p) {
+  try {
+    const owner = String(env.OWNER_UID || '').trim();
+    if (!owner) return refuse(501, 'not_set', 'OWNER_UID secret not set');
+    const uid = await firebaseUid((req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''));
+    if (!uid) return refuse(401, 'signin', 'invalid or expired sign-in');
+    if (uid !== owner) return refuse(403, 'not_owner', 'this account is not the owner');
+    const gemini = secretList(env.GEMINI_KEYS), av = secretList(env.AV_KEYS);
+    if (p.has('gemini')) return await geminiRoute(req, p.get('gemini'), gemini);
+    if (p.has('av')) return await avRoute(req, ctx, p, av);
+    return privateJson({ ok: true, gemini: gemini.length, av: av.length });
+  } catch (e) {
+    return refuse(502, 'upstream', 'upstream request failed'); // ไม่ส่ง e.message (อาจมี URL ที่มี key)
+  }
+}
+
+// ตรวจ Firebase ID Token ตามเอกสาร Firebase: RS256, kid, aud, iss, sub, exp, iat, auth_time → คืน uid หรือ ''
+let fbKeys = {}, fbKeysUntil = 0, fbKeysAsked = 0;
+async function firebaseKey(kid) {
+  const now = Date.now();
+  // หมดอายุ หรือเจอ kid ใหม่ (ถามซ้ำได้ไม่เกินนาทีละครั้ง กันคนส่ง kid มั่ว)
+  if (now >= fbKeysUntil || (!Object.hasOwn(fbKeys, kid) && now - fbKeysAsked > 60000)) {
+    fbKeysAsked = now;
+    const r = await fetch(FB_JWKS);
+    if (!r.ok) throw new Error('jwks');
+    const fresh = {};
+    for (const k of (await r.json()).keys || []) fresh[k.kid] = k;
+    fbKeys = fresh;
+    const age = /max-age=(\d+)/.exec(r.headers.get('Cache-Control') || '');
+    fbKeysUntil = now + (age ? Number(age[1]) : 3600) * 1000;
+  }
+  return Object.hasOwn(fbKeys, kid) ? fbKeys[kid] : null;
+}
+function b64urlBytes(s) { return Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); }
+async function firebaseUid(token) {
+  const parts = token.split('.');
+  if (parts.length !== 3 || token.length > 8192) return '';
+  let head, claims, sig;
+  try {
+    head = JSON.parse(new TextDecoder().decode(b64urlBytes(parts[0])));
+    claims = JSON.parse(new TextDecoder().decode(b64urlBytes(parts[1])));
+    sig = b64urlBytes(parts[2]);
+  } catch (e) { return ''; }
+  const now = Math.floor(Date.now() / 1000), skew = 60;
+  if (!head || !claims || head.alg !== 'RS256' || typeof head.kid !== 'string') return '';
+  if (claims.aud !== FB_PROJECT || claims.iss !== 'https://securetoken.google.com/' + FB_PROJECT) return '';
+  if (typeof claims.sub !== 'string' || !claims.sub) return '';
+  if (!(claims.exp > now) || !(claims.iat <= now + skew) || !(claims.auth_time <= now + skew)) return '';
+  const jwk = await firebaseKey(head.kid);
+  if (!jwk) return '';
+  const alg = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+  const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e }, alg, false, ['verify']);
+  const ok = await crypto.subtle.verify(alg, key, sig, new TextEncoder().encode(parts[0] + '.' + parts[1]));
+  return ok ? claims.sub : '';
+}
+
+// ส่งต่อให้ Gemini โดยไม่อ่าน/ไม่เก็บเนื้อหา · key เต็มโควตาหรือใช้ไม่ได้ → ลอง key ถัดไป
+async function geminiRoute(req, model, keys) {
+  if (req.method !== 'POST') return refuse(405, 'bad_request', 'POST only');
+  if (!GEMINI_MODELS.includes(model)) return refuse(400, 'bad_request', 'model not allowed');
+  if (!keys.length) return refuse(501, 'not_set', 'GEMINI_KEYS secret not set');
+  if (Number(req.headers.get('Content-Length') || 0) > GEMINI_MAX_BYTES) return refuse(413, 'bad_request', 'request too large');
+  const body = await req.arrayBuffer();
+  if (body.byteLength > GEMINI_MAX_BYTES) return refuse(413, 'bad_request', 'request too large');
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
+  let quota = null, last = null;
+  for (const key of keys) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body });
+    const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+    if (r.ok) return new Response(r.body, { status: r.status, headers });
+    const text = (await r.text()).split(key).join('***');
+    last = { text, status: r.status, headers };
+    if (r.status === 429) { quota = last; continue; }
+    if (r.status === 401 || r.status === 403 || /API[_ ]key/i.test(text)) continue;
+    break;
+  }
+  const out = last.status === 401 || last.status === 403 || /API[_ ]key/i.test(last.text) ? quota || last : last; // มี key ที่แค่เต็มโควตา → บอกว่าเต็ม
+  return new Response(out.text, { status: out.status, headers: out.headers });
+}
+
+// Alpha Vantage ตอบ 200 เสมอ และข้อความโควตาเต็มมี key อยู่ในนั้น → ไม่ส่งข้อความเดิมกลับไป
+async function avRoute(req, ctx, p, keys) {
+  const fn = Object.hasOwn(AV_FN, p.get('av')) ? AV_FN[p.get('av')] : '';
+  const symbol = p.get('symbol') || '';
+  if (req.method !== 'GET' || !fn || !/^[A-Za-z0-9.^=:_-]{1,24}$/.test(symbol)) return refuse(400, 'bad_request', 'bad av request');
+  if (!keys.length) return refuse(501, 'not_set', 'AV_KEYS secret not set');
+  const cacheKey = new Request(new URL(req.url).origin + '/?av=' + p.get('av') + '&symbol=' + encodeURIComponent(symbol.toUpperCase()));
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit;
+  for (const key of keys) {
+    const r = await fetch('https://www.alphavantage.co/query?function=' + fn + '&symbol=' + encodeURIComponent(symbol) + '&apikey=' + encodeURIComponent(key));
+    if (!r.ok) continue;
+    const text = await r.text();
+    if (/"(Weekly )?Time Series/.test(text)) {
+      const res = new Response(text, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=21600' } });
+      ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
+      return res;
+    }
+    if (/"Error Message"/.test(text)) return privateJson({ 'Error Message': 'symbol not found' });
+  }
+  return privateJson({ Information: 'rate limit' });
 }
 
 // Yahoo chart → { symbol, currency, t[], c[], price, marketTime, div[] }
