@@ -180,7 +180,7 @@ window.FB = {
       const part = list.slice(i, i + 400), batch = writeBatch(db);
       part.forEach(d => batch.set(doc(db, colPath(d.col), d.id), d.data));
       let timer;
-      const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('เซิร์ฟเวอร์ไม่ตอบ')), ms); });
+      const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('เซิร์ฟเวอร์ยังไม่ยืนยัน ชุดที่ส่งไปแล้วอาจบันทึกเองเมื่อเน็ตกลับมา')), ms); });
       try { await Promise.race([batch.commit(), late]); } finally { clearTimeout(timer); }
       if (onDone) onDone(i + part.length);
     }
