@@ -89,6 +89,7 @@ function tryAttachListeners() {
 onAuthStateChanged(auth, user => {
   authUser = user;
   authResolved = true;
+  if (!user) { localStorage.removeItem('folio_SHEET_KEY'); delete window._SHEET_KEY; } // รหัสของ Sheet ไม่ค้างในเครื่องหลังออกจากระบบ
   if (!user && wasSignedIn) { location.reload(); return; } // ออกจากระบบ → โหลดหน้าใหม่ให้ state/listener ล้างตาม
   if (user) { wasSignedIn = true; authErr(''); }
   setAuthUi();
@@ -143,6 +144,13 @@ window.FB = {
   },
   async setDoc(col, docId, data) {
     bgWrite(setDoc(doc(db, colPath(col), docId), { ...data, updatedAt: serverTimestamp() }, { merge: true }), 'set ' + col);
+  },
+  // เหมือน setDoc แต่รอเซิร์ฟเวอร์รับจริง (error ถ้าถูกปฏิเสธหรือไม่ตอบ) — ใช้เมื่อขั้นต่อไปพึ่งค่าที่บันทึก เช่น รหัสของ Sheet
+  async setDocAcked(col, docId, data, ms = 15000) {
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('เซิร์ฟเวอร์ยังไม่ยืนยันการบันทึก เช็กอินเทอร์เน็ตแล้วลองใหม่')), ms); });
+    try { await Promise.race([setDoc(doc(db, colPath(col), docId), { ...data, updatedAt: serverTimestamp() }, { merge: true }), late]); }
+    finally { clearTimeout(timer); }
   },
   // เขียนทับทั้งเอกสาร (ไม่ merge) — ใช้กับ settings ที่ต้องลบคีย์ได้ (merge จะเก็บ map ซ้อนที่ลบแล้วไว้)
   async replace(col, docId, data) {

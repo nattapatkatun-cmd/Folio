@@ -14,6 +14,7 @@ const fnSrc = name => {
 };
 const APP = ['p17PostTradeToSheet', 'p17TradeRowToSheet', 'p17SyncTradeToSheet', 'p17RemoveTradeFromSheet'].map(fnSrc).join('\n');
 
+const KEY = 'ab'.repeat(24);
 // sheetRequestUrl อยู่ใน portfolio.js
 const pf = fs.readFileSync(path.join(__dirname, '..', 'js', 'portfolio.js'), 'utf8');
 const URL_FN = pf.slice(pf.indexOf('function sheetRequestUrl('), pf.indexOf('\n}\n', pf.indexOf('function sheetRequestUrl(')) + 3);
@@ -77,8 +78,8 @@ test('Apps Script ยังไม่อัปเดต (ตอบข้อมู
 });
 
 // ── ฝั่ง Apps Script: ดึงโค้ดจากเทมเพลตใน p17CopyAppScript แล้วรันกับชีตจำลอง ──
-const tpl = src.match(/function p17CopyAppScript\(key\) \{\n  const code = `([\s\S]*?)`;/);
-const GAS = vm.runInNewContext('`' + tpl[1] + '`').replace('__FOLIO_KEY__', 'k1');
+const tpl = src.match(/function p17CopyAppScript\(key\) \{\n[^\n]*\n  const code = `([\s\S]*?)`;/);
+const GAS = vm.runInNewContext('`' + tpl[1] + '`').replace('__FOLIO_KEY__', KEY);
 
 function fakeSheet(rows) {
   const data = rows.map(r => r.slice());
@@ -111,7 +112,7 @@ function gasEnv(tabs) {
   };
   vm.createContext(sandbox);
   vm.runInContext(GAS, sandbox);
-  return { get: e => sandbox.doGet({ parameter: { folioKey: 'k1', ...e } }), raw: sandbox, sheets };
+  return { get: e => sandbox.doGet({ parameter: { folioKey: KEY, ...e } }), raw: sandbox, sheets };
 }
 const HEAD6 = ['วันที่', 'ประเภท', 'หลักทรัพย์', 'ราคา', 'จำนวน', 'มูลค่า(THB)'];
 const ADD = { action: 'append_trade', id: 'abc123', date: '2026-12-20', type: 'BUY', asset: 'K-US500X-A(A)', price: '14.9344', qty: '669.5683', valueThb: '10000', fee: '0', broker: 'KBank', currency: 'THB' };
@@ -182,7 +183,17 @@ test('GAS ล็อกด้วยรหัส: ไม่มีรหัส/ร�
 test('แอปแนบรหัสไปเฉพาะ Portfolio Sheet · ยังไม่มีรหัส = ส่งเหมือนเดิม', () => {
   const { s } = appEnv(okReply);
   assert.equal(s.sheetRequestUrl('https://script.example/exec'), 'https://script.example/exec');
-  s.window._SHEET_KEY = 'k1';
-  assert.equal(s.sheetRequestUrl('https://script.example/exec', { action: 'x' }), 'https://script.example/exec?action=x&folioKey=k1');
+  s.window._SHEET_KEY = KEY;
+  assert.equal(s.sheetRequestUrl('https://script.example/exec', { action: 'x' }), 'https://script.example/exec?action=x&folioKey=' + KEY);
   assert.equal(s.sheetRequestUrl('https://other.example/exec', { action: 'x' }), 'https://other.example/exec?action=x');
+});
+
+test('GAS ที่ยังไม่ได้ใส่รหัส หรือรหัสว่าง: ปิดไว้ ไม่ใช่เปิดให้ทุกคน', () => {
+  const src = vm.runInNewContext('`' + tpl[1] + '`');
+  for (const k of ['', '__FOLIO_KEY__']) {
+    const box = { ContentService: { MimeType: {}, createTextOutput: t => ({ setMimeType: () => JSON.parse(t) }) } };
+    vm.createContext(box); vm.runInContext(src.replace('__FOLIO_KEY__', k), box);
+    assert.equal(box.doGet({ parameter: { folioKey: k } }).error, 'unauthorized');
+    assert.equal(box.doGet({ parameter: {} }).error, 'unauthorized');
+  }
 });

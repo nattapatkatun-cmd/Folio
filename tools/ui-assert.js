@@ -1025,7 +1025,12 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       fs = 403; await s.p.evaluate(() => secCheckFirestore()); assert.match(await txt('secFsOut'), /^✅/);
       await s.p.evaluate(() => { window.confirm = () => false; return secCopySheetScript(); }); // ยังไม่ยืนยัน rules → ไม่สร้างรหัส
       assert.equal(await s.p.evaluate(async () => (await FB.get('settings', 'urls'))?.SHEET_KEY), undefined);
-      await s.p.evaluate(() => { window.confirm = () => true; return secCopySheetScript(); });
+      const key = () => s.p.evaluate(() => localStorage.getItem('folio_SHEET_KEY'));
+      await s.p.evaluate(() => { window.confirm = () => true; window.__fs.failNext = 'permission-denied'; return secCopySheetScript(); }); // เซิร์ฟเวอร์ไม่รับ → ไม่คัดลอก
+      assert.match(await txt('secSheetOut'), /ทำไม่สำเร็จ/);
+      assert.equal(await s.p.evaluate(() => window.__clip.length), 0); assert.equal(await key(), null);
+      assert.match(await s.p.evaluate(async () => { window.__fs.offline = true; try { await FB.setDocAcked('settings', 'urls', {}, 50); } catch (e) { return e.message; } finally { window.__fs.offline = false; } }), /ยังไม่ยืนยัน/);
+      await s.p.evaluate(() => secCopySheetScript());
       sheetKey = await s.p.evaluate(async () => (await FB.get('settings', 'urls')).SHEET_KEY);
       assert.match(sheetKey, /^[0-9a-f]{48}$/);
       assert.ok((await s.p.evaluate(() => window.__clip[0])).includes("FOLIO_KEY_ = '" + sheetKey + "'"));
@@ -1035,8 +1040,25 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       assert.equal(await s.p.evaluate(async () => (await FB.get('settings', 'urls')).SHEET_KEY), sheetKey); // บันทึกตั้งค่าไม่ลบรหัส
       await s.p.evaluate(() => secCheckSheet()); assert.match(await txt('secSheetOut'), /ยังไม่ล็อก/);
       locked = true; await s.p.evaluate(() => secCheckSheet()); assert.match(await txt('secSheetOut'), /^✅/);
+      // Sheet ปฏิเสธ → ไม่แตะพอร์ต และไม่บอกว่าสำรองบิลแล้ว
+      sheetKey = 'other';
+      const r = await s.p.evaluate(async () => {
+        const said = [], keep = [window.showToast, window.applySheetData]; let applied = 0;
+        window.showToast = m => said.push(m); window.applySheetData = () => { applied++; return { updated: 0 }; };
+        await p17SyncSheet(); await fetchFromNavSheet(true);
+        state.transactions = [{ id: 'a', date: todayISO(), type: 'expense', category: 'food', amount: 1, currency: 'THB', fxToThb: 1, amountThb: 1 }];
+        const from = said.length; await billBackupSheet();
+        [window.showToast, window.applySheetData] = keep;
+        return { applied, bill: said.slice(from).join('|') };
+      });
+      assert.equal(r.applied, 0); assert.match(r.bill, /รหัสไม่ตรง/); assert.ok(!/ส่งแล้ว|✅/.test(r.bill));
+      await s.p.evaluate(async () => { const g = FB.getAll; FB.getAll = async () => { throw new Error('permission-denied'); }; await secCheckFirestore(); FB.getAll = g; });
+      assert.match(await txt('secFsOut'), /UID ใน rules ไม่ตรง/);
       await s.p.evaluate(() => showPage('settings')); await s.p.locator('#secCard').scrollIntoViewIfNeeded();
       if (process.env.SHOT) await s.p.locator('#secCard').screenshot({ path: process.env.SHOT });
+      assert.ok(await key());
+      await Promise.all([s.p.waitForNavigation(), s.p.evaluate(() => { FBAuth.signOut(); })]); await s.p.waitForTimeout(500);
+      assert.equal(await key(), null); // ออกจากระบบแล้วรหัสไม่ค้าง
       passed++; console.log('PASS แอปเฟส 1: ล็อก Firestore ก่อน แล้วจึงออกรหัส Sheet และตรวจผลได้');
     } catch (e) { failed++; console.log('FAIL แอปเฟส 1', e.message.split('\n').slice(0, 3).join(' ')); }
     errors.push(...s.errors);

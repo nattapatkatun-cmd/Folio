@@ -1248,7 +1248,8 @@ async function secSheetKey() {
   const FB = await whenFB();
   const saved = ((await FB.getAll('settings')).find(d => d.id === 'urls') || {}).SHEET_KEY;
   const key = saved || Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
-  if (!saved) await FB.setDoc('settings', 'urls', { SHEET_KEY: key });
+  // เขียนซ้ำแม้มีค่าอยู่แล้ว: ค่าที่อ่านได้อาจเป็นของที่ยังไม่ถึงเซิร์ฟเวอร์ — ห้ามคัดลอกรหัสที่เครื่องอื่นจะไม่เห็น
+  await FB.setDocAcked('settings', 'urls', { SHEET_KEY: key });
   window._SHEET_KEY = key;
   localStorage.setItem('folio_SHEET_KEY', key);
   return key;
@@ -1295,9 +1296,10 @@ async function secCheckSheet() {
 }
 
 async function p17CopyAppScript(key) {
+  if (!/^[0-9a-f]{48}$/.test(key || '')) throw new Error('ไม่มีรหัสของ Sheet');
   const code = `// รหัสลับของ Folio: คำขอที่ไม่มีรหัสนี้จะไม่ได้ข้อมูลและแก้อะไรไม่ได้ — อย่าเผยแพร่โค้ดชุดนี้
 const FOLIO_KEY_ = '__FOLIO_KEY__';
-function folioAllowed_(key) { return String(key || '') === FOLIO_KEY_; }
+function folioAllowed_(key) { return FOLIO_KEY_.length >= 32 && String(key || '') === FOLIO_KEY_; }
 
 function doGet(e) {
   if (!folioAllowed_(e && e.parameter && e.parameter.folioKey)) return json({ ok: false, error: 'unauthorized' });

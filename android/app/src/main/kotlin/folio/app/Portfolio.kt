@@ -51,11 +51,11 @@ class Portfolio(private val context: Context, private val zone: ZoneId = ZoneId.
     }
 
     /** For another account. */
-    fun forget() = prefs.edit { remove("plans"); remove("said"); remove("url"); remove("key") }
+    fun forget() = prefs.edit { remove("plans"); remove("said"); remove("url"); remove("key"); remove("totals") }
 
     suspend fun readTotals(now: Long = System.currentTimeMillis()): Boolean {
         val url = (prefs.getString("url", null) ?: SHEET).toUri().buildUpon()
-        prefs.getString("key", null)?.let { url.appendQueryParameter("folioKey", it) }
+        prefs.getString("key", null)?.trim()?.takeIf { it.isNotEmpty() }?.let { url.appendQueryParameter("folioKey", it) }
         val text = fetch(url.build().toString())
         val totals = Totals.ofSheet(text, now) ?: return false
         prefs.edit { putString("totals", totals.toText()) }

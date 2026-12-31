@@ -62,7 +62,7 @@ class FolioApp : Application() {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Log.w("Folio", what, e)
+        Log.w("Folio", "$what: ${e.javaClass.simpleName}")   // not the message: it may hold the address with the key
         if ("PERMISSION_DENIED" in e.message.orEmpty()) DENIED else "อ่านข้อมูลไม่สำเร็จ: ${e.message}"
     }
 

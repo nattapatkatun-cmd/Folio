@@ -181,7 +181,10 @@ class AppTest {
     @Test fun aFailedReadKeepsTheLastTotals() = runBlocking {
         assertTrue(Portfolio(app) { """{"holdings":[{"Market Value":100,"Unrealized P/L":10}]}""" }.readTotals(5))
         assertFalse(Portfolio(app) { "<html>" }.readTotals(6))
+        assertFalse(Portfolio(app) { """{"ok":false,"error":"unauthorized"}""" }.readTotals(7))
         assertEquals(Totals(100.0, 10.0, 5), app.portfolio.totals)
+        app.portfolio.forget()
+        assertNull(app.portfolio.totals)
     }
 
     @Test fun theDefaultSheetIsThatOfTheWebApp() = assertTrue(File("../../js/portfolio.js").readText().contains("PORTFOLIO_SHEET_DEFAULT = '${Portfolio.SHEET}'"))
