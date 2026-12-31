@@ -1023,7 +1023,9 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       assert.equal(await s.p.evaluate(() => window.__clip.length), 0);
       fs = 500; await s.p.evaluate(() => secCheckFirestore()); assert.match(await txt('secFsOut'), /ตรวจไม่ได้/);
       fs = 403; await s.p.evaluate(() => secCheckFirestore()); assert.match(await txt('secFsOut'), /^✅/);
-      await s.p.evaluate(() => secCopySheetScript());
+      await s.p.evaluate(() => { window.confirm = () => false; return secCopySheetScript(); }); // ยังไม่ยืนยัน rules → ไม่สร้างรหัส
+      assert.equal(await s.p.evaluate(async () => (await FB.get('settings', 'urls'))?.SHEET_KEY), undefined);
+      await s.p.evaluate(() => { window.confirm = () => true; return secCopySheetScript(); });
       sheetKey = await s.p.evaluate(async () => (await FB.get('settings', 'urls')).SHEET_KEY);
       assert.match(sheetKey, /^[0-9a-f]{48}$/);
       assert.ok((await s.p.evaluate(() => window.__clip[0])).includes("FOLIO_KEY_ = '" + sheetKey + "'"));

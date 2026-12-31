@@ -1256,6 +1256,8 @@ async function secSheetKey() {
 async function secCopySheetScript() {
   try {
     if ((await secFirestoreState()).open !== false) { secSay('secSheetOut', false, 'ทำข้อ 1 ให้ผ่านก่อน เพราะรหัสถูกเก็บใน Firestore'); return; }
+    // rules แบบ request.auth != null ก็ตอบ 403 กับคนไม่ล็อกอินเหมือนกัน แต่บัญชี Google ไหนก็อ่านรหัสได้ → ให้เจ้าของยืนยันเอง
+    if (!confirm('rules ใน Firebase Console ตรงกับในการ์ดนี้ (มี UID ของคุณ) แล้วใช่ไหม?\n\nถ้ายัง บัญชี Google อื่นอาจอ่านรหัสของ Sheet ได้')) { secSay('secSheetOut', false, 'วาง rules ในข้อ 1 ให้ตรงก่อน แล้วค่อยคัดลอก'); return; }
     await p17CopyAppScript(await secSheetKey());
     secSay('secSheetOut', true, 'คัดลอกโค้ดพร้อมรหัสแล้ว วางใน Apps Script แล้ว deploy เวอร์ชันใหม่ตามขั้นตอนด้านล่าง');
   } catch (e) { secSay('secSheetOut', false, 'ทำไม่สำเร็จ: ' + e.message); }
@@ -1278,7 +1280,7 @@ async function secCheckFirestore() {
     if (st.open) { secSay('secFsOut', false, 'ยังไม่ล็อก: คนที่ไม่ได้ล็อกอินอ่านข้อมูลได้'); return; }
     try { await (await whenFB()).getAll('settings'); }
     catch (e) { secSay('secFsOut', false, 'ล็อกแล้ว แต่บัญชีนี้เข้าไม่ได้ — UID ใน rules ไม่ตรงกับบัญชีที่ล็อกอินอยู่'); return; }
-    secSay('secFsOut', true, 'ล็อกแล้ว: คนนอกอ่านไม่ได้ และบัญชีนี้ยังใช้ได้');
+    secSay('secFsOut', true, 'คนที่ไม่ล็อกอินอ่านไม่ได้ และบัญชีนี้ยังใช้ได้ · ปุ่มนี้ตรวจไม่ได้ว่าบัญชี Google อื่นเข้าได้ไหม จึงต้องดูใน Console ว่า rules ตรงกับด้านบน');
   } catch (e) { secSay('secFsOut', false, 'ตรวจไม่ได้: ' + e.message); }
 }
 async function secCheckSheet() {
