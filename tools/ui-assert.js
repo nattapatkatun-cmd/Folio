@@ -1119,6 +1119,7 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       assert.match(real, /฿[\d,]+/);
       await s.p.click('#pvBtn');
       assert.equal(await txt(hero), '฿••••'); assert.equal(await s.p.evaluate(() => localStorage.getItem('folio_hide_amounts')), '1');
+      assert.deepEqual(await s.p.evaluate(() => ['billSearch', 'sgWatchInput', 'billCardNew'].map(i => document.getElementById(i)).filter(Boolean).map(e => getComputedStyle(e).webkitTextSecurity).filter(v => v !== 'none')), []); // ช่องค้นหาไม่ใช่ยอดเงิน
       const left = await s.p.evaluate(async () => {
         state.holdings = [{ id: 'h1', type: 'us', ticker: 'VOO', name: 'VOO', shares: 12.5, avgPrice: 480, currentPrice: 530, currency: 'USD', broker: 'IB' }];
         state.trades = [{ id: 't1', type: 'BUY', asset: 'VOO', qty: 7, price: 500, totalThb: 33000, totalStr: '฿33,000', dateISO: '2026-12-01', date: '1 ธ.ค.', currency: 'USD' }];

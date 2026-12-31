@@ -782,4 +782,4 @@ body:has(.modal-overlay.open) .bill-fab { display: none !important; } /* ซ่�
 /* ─── แอปเฟส 3: ซ่อนยอด (js/privacy.js) ─── */
 #pvBtn { min-width: 34px; min-height: 28px; font-size: 13px; position: relative; }
 #pvBtn::after { content: ''; position: absolute; inset: -8px -5px; } /* พื้นที่แตะ 44px */
-.pv-hide main.page input:not([type]):not(:focus), .pv-hide main.page input[type="number"]:not(:focus), .pv-hide main.page input[inputmode="decimal"]:not(:focus) { -webkit-text-security: disc; }
+.pv-hide main.page input[type="number"]:not(:focus), .pv-hide main.page input[inputmode="decimal"]:not(:focus) { -webkit-text-security: disc; }
