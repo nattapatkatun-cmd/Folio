@@ -969,17 +969,20 @@ if (window._folioReady) tryAttachListeners();
       <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-top:14px;">
         <strong>2. Portfolio Sheet</strong> — ทำหลังข้อ 1 ผ่านแล้ว
         <ol style="margin:4px 0 8px 18px;padding:0;">
-          <li>กด "คัดลอก Apps Script" (มีรหัสลับอยู่ในโค้ด อย่าเผยแพร่)</li>
-          <li>เปิด Sheet → Extensions → Apps Script ถ้าเคยแก้โค้ดเอง ให้สำรองไว้ก่อน แล้ววางทับและบันทึก</li>
+          <li>กด "คัดลอกรหัส" (ได้ 2 บรรทัด มีรหัสลับ อย่าเผยแพร่)</li>
+          <li>เปิด Sheet → Extensions → Apps Script หาบรรทัด <code>const API_TOKEN</code> และ <code>const ENFORCE_TOKEN</code> แล้ววางแทน<strong>เฉพาะ 2 บรรทัดนี้</strong> ส่วนอื่นห้ามลบ แล้วบันทึก</li>
           <li>Deploy → <strong>Manage deployments</strong> → ✏️ → Version: <strong>New version</strong> → Deploy (อย่าสร้าง deployment ใหม่ เพราะ URL จะเปลี่ยนและตัวเก่ายังเปิดอยู่)</li>
           <li>กดตรวจ แล้ว Archive deployment อื่นที่ไม่ใช้แล้ว เพราะตัวเก่ายังเปิดอยู่และไม่ตรวจรหัส</li>
         </ol>
       </div>
       <div style="display:flex;gap:8px;">
-        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="secCopySheetScript()">📋 คัดลอก Apps Script</button>
+        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="secCopySheetScript()">📋 คัดลอกรหัส</button>
         <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="secCheckSheet()">🔍 ตรวจ Sheet</button>
       </div>
       <div id="secSheetOut" role="status" style="font-size:12px;margin-top:6px;line-height:1.6;"></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.6;">
+        ถ้ามีบริการอื่นที่ใช้ token เดิมกับ Sheet นี้ ต้องเปลี่ยนเป็นรหัสใหม่ด้วย · Sheet ใหม่ที่ยังไม่มีสคริปต์: <a href="#" onclick="secCopySheetScript(true);return false;" style="color:var(--accent);">คัดลอกโค้ดเต็ม</a> (ห้ามวางทับสคริปต์เดิม)
+      </div>
     </div>
 
     <!-- SET Proxy — hardcoded -->

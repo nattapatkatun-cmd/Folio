@@ -55,7 +55,7 @@ class Portfolio(private val context: Context, private val zone: ZoneId = ZoneId.
 
     suspend fun readTotals(now: Long = System.currentTimeMillis()): Boolean {
         val url = (prefs.getString("url", null) ?: SHEET).toUri().buildUpon()
-        prefs.getString("key", null)?.trim()?.takeIf { it.isNotEmpty() }?.let { url.appendQueryParameter("folioKey", it) }
+        prefs.getString("key", null)?.trim()?.takeIf { it.isNotEmpty() }?.let { url.appendQueryParameter("token", it) }
         val text = fetch(url.build().toString())
         val totals = Totals.ofSheet(text, now) ?: return false
         prefs.edit { putString("totals", totals.toText()) }

@@ -112,7 +112,7 @@ function gasEnv(tabs) {
   };
   vm.createContext(sandbox);
   vm.runInContext(GAS, sandbox);
-  return { get: e => sandbox.doGet({ parameter: { folioKey: KEY, ...e } }), raw: sandbox, sheets };
+  return { get: e => sandbox.doGet({ parameter: { token: KEY, ...e } }), raw: sandbox, sheets };
 }
 const HEAD6 = ['วันที่', 'ประเภท', 'หลักทรัพย์', 'ราคา', 'จำนวน', 'มูลค่า(THB)'];
 const ADD = { action: 'append_trade', id: 'abc123', date: '2026-12-20', type: 'BUY', asset: 'K-US500X-A(A)', price: '14.9344', qty: '669.5683', valueThb: '10000', fee: '0', broker: 'KBank', currency: 'THB' };
@@ -172,9 +172,9 @@ test('GAS ล็อกด้วยรหัส: ไม่มีรหัส/ร�
   const denied = { ok: false, error: 'unauthorized' };
   for (const k of [undefined, '', 'k2']) {
     for (const action of [undefined, 'update_holding', 'clear_append', 'append_trade', 'delete_trade', 'nav_history']) {
-      assert.deepEqual({ ...g.raw.doGet({ parameter: { ...ADD, tab: 'Trades', action, folioKey: k } }) }, denied);
+      assert.deepEqual({ ...g.raw.doGet({ parameter: { ...ADD, tab: 'Trades', action, token: k } }) }, denied);
     }
-    assert.deepEqual({ ...g.raw.doPost({ postData: { contents: JSON.stringify({ action: 'update_holding', folioKey: k }) } }) }, denied);
+    assert.deepEqual({ ...g.raw.doPost({ postData: { contents: JSON.stringify({ action: 'update_holding', token: k }) } }) }, denied);
   }
   assert.deepEqual({ ...g.raw.doGet() }, denied);
   assert.deepEqual(g.sheets.Trades.data, [HEAD6]);
@@ -184,7 +184,7 @@ test('แอปแนบรหัสไปเฉพาะ Portfolio Sheet · ย
   const { s } = appEnv(okReply);
   assert.equal(s.sheetRequestUrl('https://script.example/exec'), 'https://script.example/exec');
   s.window._SHEET_KEY = KEY;
-  assert.equal(s.sheetRequestUrl('https://script.example/exec', { action: 'x' }), 'https://script.example/exec?action=x&folioKey=' + KEY);
+  assert.equal(s.sheetRequestUrl('https://script.example/exec', { action: 'x' }), 'https://script.example/exec?action=x&token=' + KEY);
   assert.equal(s.sheetRequestUrl('https://other.example/exec', { action: 'x' }), 'https://other.example/exec?action=x');
 });
 
@@ -193,7 +193,7 @@ test('GAS ที่ยังไม่ได้ใส่รหัส หรือ
   for (const k of ['', '__FOLIO_KEY__']) {
     const box = { ContentService: { MimeType: {}, createTextOutput: t => ({ setMimeType: () => JSON.parse(t) }) } };
     vm.createContext(box); vm.runInContext(src.replace('__FOLIO_KEY__', k), box);
-    assert.equal(box.doGet({ parameter: { folioKey: k } }).error, 'unauthorized');
+    assert.equal(box.doGet({ parameter: { token: k } }).error, 'unauthorized');
     assert.equal(box.doGet({ parameter: {} }).error, 'unauthorized');
   }
 });
