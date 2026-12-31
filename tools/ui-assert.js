@@ -1110,6 +1110,89 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     errors.push(...s.errors);
     await s.b.close();
   }
+  // แอปเฟส 3: ซ่อนยอด
+  {
+    const s = await lib.open();
+    try {
+      const txt = sel => s.p.evaluate(q => document.querySelector(q).textContent, sel);
+      const hero = '#page-bills .bh-big', real = await txt(hero);
+      assert.match(real, /฿[\d,]+/);
+      await s.p.click('#pvBtn');
+      assert.equal(await txt(hero), '฿••••'); assert.equal(await s.p.evaluate(() => localStorage.getItem('folio_hide_amounts')), '1');
+      const left = await s.p.evaluate(async () => {
+        state.holdings = [{ id: 'h1', type: 'us', ticker: 'VOO', name: 'VOO', shares: 12.5, avgPrice: 480, currentPrice: 530, currency: 'USD', broker: 'IB' }];
+        state.trades = [{ id: 't1', type: 'BUY', asset: 'VOO', qty: 7, price: 500, totalThb: 33000, totalStr: '฿33,000', dateISO: '2026-12-01', date: '1 ธ.ค.', currency: 'USD' }];
+        renderHoldings(); updatePortfolioSummary(); renderTrades(); await 0;
+        const out = [];
+        for (const g of ['overview', 'trading']) { const w = document.createTreeWalker(document.getElementById('page-' + g), 4); while (w.nextNode()) if (/[฿$] ?\d|\d ?(หุ้น|หน่วย|บาท)|^7$/.test(w.currentNode.data)) out.push(w.currentNode.data); }
+        return out;
+      });
+      assert.deepEqual(left, []);
+      const r = await s.p.evaluate(async () => {
+        const d = document.createElement('div'); d.innerHTML = '<b title="฿9,000">฿1,000</b><select><option>฿5</option></select><i class="pv-public">$6,900</i>'; document.body.append(d);
+        await 0; const b = d.firstChild, a = [b.textContent, b.title, d.querySelector('select').value, d.querySelector('i').textContent, pvRead(d, 'innerHTML').includes('฿1,000'), b.textContent];
+        b.firstChild.data = '฿2,000'; await 0; a.push(b.textContent);
+        a.push(pvText('฿5,000'), state.trades[0].qty); pvToggle(); a.push(b.textContent, b.title, pvText('฿5,000')); d.remove(); return a;
+      });
+      assert.deepEqual(r, ['฿••••', '฿••••', '฿5', '$6,900', true, '฿••••', '฿••••', '฿••••', 7, '฿2,000', '฿9,000', '฿5,000']);
+      assert.equal(await txt(hero), real); assert.ok(!(await s.p.locator('.app').textContent()).includes('••••'));
+      passed++; console.log('PASS แอปเฟส 3: ซ่อนยอดทุกหน้า ข้อมูลจริงไม่เปลี่ยน กดแล้วกลับมาครบ');
+    } catch (e) { failed++; console.log('FAIL แอปเฟส 3 ซ่อนยอด', e.message.split('\n').slice(0, 8).join(' ')); }
+    errors.push(...s.errors);
+    await s.b.close();
+  }
+  // แอปเฟส 3: ล็อก + ม่าน — เปิดบนโดเมนจริง (ไฟล์จากเครื่อง) เพราะ WebAuthn ใช้กับ file:// ไม่ได้
+  {
+    const { chromium } = require('playwright'), fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
+    const b = await chromium.launch(), site = 'https://nattapatkatun-cmd.github.io/Folio/';
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    await ctx.route('**/*', r => {
+      const u = new URL(r.request().url()); if (!u.href.startsWith(site)) return r.abort();
+      const f = path.join(root, u.pathname.slice('/Folio/'.length) || 'index.html');
+      return fs.existsSync(f) ? r.fulfill({ path: f }) : r.fulfill({ status: 404, body: '' });
+    });
+    await require('./fake-firebase.js').install(ctx, {});
+    const p = await ctx.newPage(); p.on('pageerror', e => errors.push(e.message));
+    const cdp = await ctx.newCDPSession(p); await cdp.send('WebAuthn.enable');
+    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+    const finger = ok => cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: ok });
+    const shown = () => p.evaluate(() => { const e = document.getElementById('pvScreen'); return !e || e.style.display === 'none' ? '' : pvLocked ? 'lock' : 'veil'; });
+    const state = v => p.evaluate(v => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); document.hasFocus = () => v === 'visible'; document.dispatchEvent(new Event('visibilitychange')); }, v);
+    const skip = ms => p.evaluate(ms => { const n = Date.now; Date.now = () => n() + ms; }, ms);
+    try {
+      await p.goto(site); await p.waitForTimeout(600); assert.equal(await shown(), '');
+      // ม่าน
+      await state('hidden'); assert.equal(await shown(), 'veil');
+      assert.ok(await p.evaluate(() => document.elementFromPoint(195, 400).closest('#pvScreen') !== null));
+      await state('visible'); assert.equal(await shown(), '');
+      await p.evaluate(() => pvVeilSet(false)); await state('hidden'); assert.equal(await shown(), ''); await state('visible'); await p.evaluate(() => pvVeilSet(true));
+      // ตั้งล็อก: สแกนไม่ผ่าน = ไม่ล็อก
+      await finger(false); await p.evaluate(() => pvLockToggle()); assert.equal(await p.evaluate(() => localStorage.getItem('folio_lock')), null);
+      await finger(true); await p.evaluate(() => pvLockToggle()); assert.match(await p.locator('#pvLockState').textContent(), /✅/);
+      // พับสั้น ๆ ไม่ถาม · พับเกิน 1 นาทีล็อก
+      await state('hidden'); await skip(30000); await state('visible'); assert.equal(await shown(), '');
+      await finger(false); await state('hidden'); await skip(61000); await state('visible'); assert.equal(await shown(), 'lock');
+      await p.waitForFunction(() => /ลองอีกครั้ง/.test(document.getElementById('pvMsg').textContent));
+      await p.mouse.click(195, 100); assert.equal(await shown(), 'lock'); assert.equal(await p.evaluate(() => document.body.inert), true);
+      // เปิดใหม่ + ลิงก์จากแอป: ล็อกก่อน แล้วไปต่อหลังปลด · รูปที่แชร์มายังอยู่ครบ
+      await p.goto('about:blank'); await p.goto(site + '?share-target=1'); await p.waitForTimeout(500); assert.equal(await shown(), 'lock');
+      await p.evaluate(() => { window.__got = null; billProcessImages = f => { window.__got = f.length; }; window._billLoaded = true; return caches.open('folio-share').then(c => c.put('/Folio/__share/file-0', new Response(new Blob(['x'], { type: 'image/png' })))); });
+      assert.ok(p.url().includes('share-target')); assert.equal(await p.evaluate(() => window.__got), null);
+      await finger(true); await p.click('#pvUnlockBtn'); await p.waitForFunction(() => window.__got === 1); assert.equal(await shown(), '');
+      assert.ok(!p.url().includes('share-target')); assert.equal(await p.evaluate(() => document.body.inert), false);
+      // ปิดล็อกต้องสแกนผ่าน
+      await finger(false); await p.evaluate(() => pvLockToggle()); assert.ok(await p.evaluate(() => localStorage.getItem('folio_lock')));
+      // สแกนไม่ได้ → ออกจากระบบ ล็อกหาย และเหลือหน้าเข้าสู่ระบบ
+      await p.goto('about:blank'); await p.goto(site); await p.waitForTimeout(500); assert.equal(await shown(), 'lock');
+      p.once('dialog', d => d.accept());
+      await ctx.addInitScript(() => { window.__auth.user = null; });
+      await Promise.all([p.waitForEvent('load'), p.click('#pvLostBtn')]); await p.waitForTimeout(500);
+      assert.equal(await shown(), ''); assert.equal(await p.evaluate(() => localStorage.getItem('folio_lock') || localStorage.getItem('folio_lock_reset')), null);
+      assert.ok(await p.locator('#loginGate').isVisible());
+      passed++; console.log('PASS แอปเฟส 3: ล็อกตอนเปิดและหลังพับเกิน 1 นาที ปลดด้วยเครื่องเท่านั้น รูปที่แชร์ไม่หาย');
+    } catch (e) { failed++; console.log('FAIL แอปเฟส 3 ล็อก', (e.stack || e.message).split('\n').slice(0, 9).join(' ')); }
+    await b.close();
+  }
   if (errors.length) { failed++; console.log('FAIL: มี JS error ' + errors.length + ' รายการ'); }
   console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL ${passed} PASSED`);
   process.exit(failed ? 1 : 0);

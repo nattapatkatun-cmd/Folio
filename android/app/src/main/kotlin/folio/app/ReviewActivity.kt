@@ -1,10 +1,12 @@
 package folio.app
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
@@ -16,6 +18,7 @@ import kotlinx.coroutines.withContext
 class ReviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        hideFromRecents()
         if (savedInstanceState != null) return finish()
         val photos = (application as FolioApp).photos
         val again = intent.getBooleanExtra(AGAIN, false)
@@ -46,6 +49,9 @@ class ReviewActivity : ComponentActivity() {
             Intent(context, ReviewActivity::class.java).putExtra(AGAIN, again).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
+
+/** No picture of this screen in Recents, and no screenshots of it. Folio itself is drawn by the browser: js/privacy.js. */
+fun Activity.hideFromRecents() = window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
 
 fun online(context: Context): Boolean = context.getSystemService(ConnectivityManager::class.java).run {
     getNetworkCapabilities(activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true

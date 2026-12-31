@@ -86,6 +86,7 @@ class SettingsActivity : ComponentActivity(), Actions {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        hideFromRecents()
         enableEdgeToEdge()
         FolioActivity.markSetupSeen(this)
         Work.start(this)
