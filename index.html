@@ -18,7 +18,7 @@
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, getDoc, getDocFromCache, getDocs, deleteDoc, updateDoc, onSnapshot, serverTimestamp, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, addDoc, setDoc, getDoc, getDocFromCache, getDocs, getDocsFromServer, writeBatch, Timestamp, deleteDoc, updateDoc, onSnapshot, serverTimestamp, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyCwiOy3kd8hPDXH4PN9J4GZ1T2jC9MMsr4",
@@ -167,6 +167,23 @@ window.FB = {
   async exists(col, docId) {
     const snap = await readDoc(col, docId);
     return !!snap && snap.exists();
+  },
+  // สำรอง/กู้คืน (js/backup.js): อ่านจากเซิร์ฟเวอร์เท่านั้น — cache ในเครื่องอาจไม่ครบ
+  async dump(col) {
+    const snap = await getDocsFromServer(collection(db, colPath(col)));
+    return snap.docs.map(d => ({ id: d.id, data: d.data() }));
+  },
+  ts: (s, n) => new Timestamp(s, n),
+  // เขียนทับทั้งเอกสารตามที่ให้มา ทีละชุด และรอเซิร์ฟเวอร์รับทุกชุด
+  async writeDocs(list, onDone, ms = 30000) {
+    for (let i = 0; i < list.length; i += 400) {
+      const part = list.slice(i, i + 400), batch = writeBatch(db);
+      part.forEach(d => batch.set(doc(db, colPath(d.col), d.id), d.data));
+      let timer;
+      const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('เซิร์ฟเวอร์ไม่ตอบ')), ms); });
+      try { await Promise.race([batch.commit(), late]); } finally { clearTimeout(timer); }
+      if (onDone) onDone(i + part.length);
+    }
   },
   async getRecent(col, field, n) {
     const q = query(collection(db, `users/${UID}/${col}`), orderBy(field, 'desc'), limit(n));
@@ -1047,6 +1064,19 @@ if (window._folioReady) tryAttachListeners();
       <button class="btn-ghost" onclick="testConnections()" style="flex:1;">🔌 ทดสอบการเชื่อมต่อ</button>
     </div>
     <!-- ตั้งค่าหน้าบิล (ย้ายมาจาก modal ในหน้าบิล) -->
+    <div class="card" id="settingsBackup" style="margin-top:14px;">
+      <div class="card-title">💾 สำรองและกู้คืนข้อมูลทั้งหมด</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">
+        ไฟล์เดียวรวมพอร์ต ประวัติซื้อขาย DCA บิล Subscription บัตร งบ และเป้าออม<br>
+        <span style="color:var(--text3);">ไม่มี API key, URL และรหัสของ Sheet · ไฟล์ไม่ได้เข้ารหัส เก็บไว้ในที่ส่วนตัว</span>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="backupExport()">⬇️ สำรองเป็นไฟล์</button>
+        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="document.getElementById('bkInput').click()">⬆️ กู้คืนจากไฟล์</button>
+        <input type="file" id="bkInput" accept=".json,application/json" style="display:none;" onchange="backupPick(this.files[0]);this.value=''">
+      </div>
+      <div id="bkOut" role="status" style="font-size:12px;margin-top:8px;line-height:1.6;"></div>
+    </div>
     <div class="card" id="settingsBill" style="margin-top:14px;">
       <div class="card-title">🧾 ตั้งค่าหน้าบิล</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
@@ -1570,5 +1600,6 @@ if (window._folioReady) tryAttachListeners();
 <script src="js/bill.js"></script>
 <script src="js/signals.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/backup.js"></script>
 </body>
 </html>

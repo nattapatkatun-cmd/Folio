@@ -1065,6 +1065,49 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     errors.push(...s.errors);
     await s.b.close();
   }
+  // แอปเฟส 2: สำรอง → ข้อมูลเปลี่ยน → กู้คืน ต้องได้ของเดิมครบ
+  {
+    const base = 'users/nattapat/', many = {};
+    for (let i = 0; i < 450; i++) many[base + 'transactions/t' + i] = { date: '2026-12-01', type: 'expense', category: 'food', amount: i, currency: 'THB', fxToThb: 1, amountThb: i, createdAt: { seconds: 1000 + i, nanoseconds: 5 } };
+    const s = await lib.open(null, '', { fake: { ...many, [base + 'dca/d1']: { ticker: 'VOO', amount: 5000 }, [base + 'settings/bill']: { owner: 'A', cards: ['X'] }, [base + 'settings/urls']: { SHEET_KEY: 'SECRETKEY', PROXY_URL: '' } } });
+    const fsp = require('node:fs/promises');
+    const out = () => s.p.locator('#bkOut').textContent();
+    const pick = text => s.p.evaluate(t => backupPick(new File([t], 'b.json')), text);
+    const grab = async fn => { const [d] = await Promise.all([s.p.waitForEvent('download'), s.p.evaluate(fn)]); return { name: d.suggestedFilename(), text: await fsp.readFile(await d.path(), 'utf8') }; };
+    try {
+      await s.p.evaluate(() => { localStorage.setItem('folio_GEMINI_KEY_0', 'SECRETAI'); localStorage.setItem('folio_p10_targets', '{"us":40}'); });
+      const b = await grab(() => backupExport());
+      assert.match(b.name, /^folio-backup-\d{4}-\d\d-\d\d-\d{6}\.json$/); assert.ok(!b.text.includes('SECRET')); assert.match(await out(), /✅/);
+      assert.equal(Object.keys(JSON.parse(b.text).collections.transactions).length, 450);
+      await pick(b.text); assert.match(await out(), /ตรงกับไฟล์อยู่แล้ว/);
+      const before = await s.p.evaluate(() => JSON.stringify(window.__fs.docs));
+      await pick('{"x":1}'); assert.match(await out(), /ใช้ไฟล์นี้ไม่ได้/);
+      // ทำให้ข้อมูลเปลี่ยน: หายไป 420 รายการ แก้ 1 เพิ่มใหม่ 1
+      await s.p.evaluate(() => { const d = window.__fs.docs, u = 'users/nattapat/'; for (let i = 0; i < 420; i++) delete d[u + 'transactions/t' + i]; d[u + 'dca/d1'].amount = 1; d[u + 'dca/new'] = { ticker: 'NEW' }; localStorage.setItem('folio_p10_targets', '{}'); localStorage.setItem('folio_bill_settings_dirty', '1'); window.__fs.log.length = 0; });
+      await pick(b.text);
+      const rows = await s.p.locator('#bkOut tr').allTextContents();
+      assert.ok(rows.some(r => /บิล\/รายการ\s*420\s*0\s*30/.test(r)) && rows.some(r => /DCA\s*0\s*1\s*1/.test(r)), rows.join('|'));
+      assert.equal(await s.p.evaluate(() => window.__fs.log.length), 0); // ยังไม่ยืนยัน = ยังไม่เขียน
+      if (process.env.SHOT) { await s.p.evaluate(() => showPage('settings')); await s.p.waitForTimeout(300); await s.p.locator('#settingsBackup').screenshot({ path: process.env.SHOT }); }
+      // เซิร์ฟเวอร์ปฏิเสธ → บอกว่าไม่ครบ ไม่แตะค่าในเครื่อง แล้วลองใหม่ได้
+      await s.p.evaluate(() => { window.__fs.failNext = 'permission-denied'; });
+      const old = await grab(() => backupRestore());
+      assert.match(old.name, /^folio-before-restore-/); assert.equal(JSON.parse(old.text).collections.dca.d1.amount, 1);
+      await s.p.waitForFunction(() => /กู้คืนไม่ครบ \(0\/421\)/.test(document.getElementById('bkOut').textContent));
+      assert.equal(await s.p.evaluate(() => localStorage.getItem('folio_p10_targets')), '{}');
+      await s.p.evaluate(() => { window.__fs.offline = true; }); await pick(b.text); assert.match(await out(), /ต่ออินเทอร์เน็ต/); await s.p.evaluate(() => { window.__fs.offline = false; });
+      await pick(b.text); await grab(() => backupRestore());
+      await s.p.waitForFunction(() => /กู้คืนแล้ว/.test(document.getElementById('bkOut').textContent));
+      const st = await s.p.evaluate(() => ({ docs: window.__fs.docs, t: localStorage.getItem('folio_p10_targets'), dirty: localStorage.getItem('folio_bill_settings_dirty'), batches: window.__fs.log.filter(l => l.op.startsWith('batch')).map(l => l.op) }));
+      assert.deepEqual(st.docs[base + 'dca/new'], { ticker: 'NEW' }); delete st.docs[base + 'dca/new'];
+      assert.deepEqual(st.docs, JSON.parse(before)); assert.equal(st.t, '{"us":40}'); assert.equal(st.dirty, null);
+      assert.deepEqual(st.batches, ['batch 400', 'batch 400', 'batch 21']);
+      await s.p.waitForNavigation(); // เปิดแอปใหม่เอง
+      passed++; console.log('PASS แอปเฟส 2: สำรองและกู้คืนครบ ไม่มีความลับ ไม่ลบของที่ไม่มีในไฟล์');
+    } catch (e) { failed++; console.log('FAIL แอปเฟส 2', e.message.split('\n').slice(0, 6).join(' ')); }
+    errors.push(...s.errors);
+    await s.b.close();
+  }
   if (errors.length) { failed++; console.log('FAIL: มี JS error ' + errors.length + ' รายการ'); }
   console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL ${passed} PASSED`);
   process.exit(failed ? 1 : 0);
