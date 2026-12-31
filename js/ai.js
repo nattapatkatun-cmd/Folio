@@ -125,11 +125,25 @@ function aihPreset(kind) {
 }
 
 // ปุ่มลัดจากหน้าอื่น (บัตร/บิล): ไปแชตหน้าแรกแล้วถามคำถามตั้งต้นทันที — scope กำหนดบริบทที่ส่งให้ AI
+function aihOpenSheet() {
+  const card = document.getElementById('aihCard');
+  const bg = document.getElementById('aihBackdrop');
+  if (!card) return;
+  showPage('overview');
+  card.classList.add('aih-sheet-open');
+  if (bg) bg.classList.add('open');
+  const ta = document.getElementById('aihInput');
+  if (ta) setTimeout(() => ta.focus(), 80);
+}
+function aihCloseSheet() {
+  const card = document.getElementById('aihCard');
+  const bg = document.getElementById('aihBackdrop');
+  if (card) card.classList.remove('aih-sheet-open');
+  if (bg) bg.classList.remove('open');
+}
 function aihOpenWith(question, scope, extra) {
   if (aihBusy) { showToast('AI กำลังตอบอยู่ รอสักครู่'); return; }
-  showPage('overview');
-  const card = document.getElementById('aihCard');
-  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  aihOpenSheet();
   return aihAsk(question, extra || '', { scope: scope || '' });
 }
 function aihSendTyped() {

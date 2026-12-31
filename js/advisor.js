@@ -1760,6 +1760,7 @@ async function wkCheck() {
       return;
     }
     localStorage.setItem('folio_WORKER_KEYS', '1');
+    localStorage.setItem('folio_WORKER_AV', c.av > 0 ? '1' : '0');
     const avGap = !c.av && getKeys('AV').length;
     wkSay('✅ ใช้ได้ — Gemini ' + c.gemini + ' key · Alpha Vantage ' + c.av + ' key เครื่องนี้เรียกผ่าน Worker แล้ว'
       + (avGap ? '<br>⚠️ ยังไม่ได้ตั้ง <code>AV_KEYS</code> ตั้งแล้วตรวจอีกครั้งก่อนลบ key' : wkLocalKeys() ? '<br>ลองอ่านบิล 1 ใบ ถ้าใช้ได้ค่อยลบ key ออกจากเครื่อง' : ''));
@@ -1787,9 +1788,10 @@ function renderApiStatus() {
   const el = document.getElementById('apiStatus');
   if (!el) return;
   const wk = localStorage.getItem('folio_WORKER_KEYS') === '1';
+  const wkAv = wk && localStorage.getItem('folio_WORKER_AV') === '1';
   const checks = [
     { name: 'Gemini AI', icon: '🤖', has: wk || getKeys('GEMINI').length > 0, keys: wk ? 1 : getKeys('GEMINI').length },
-    { name: 'Alpha Vantage', icon: '📈', has: wk || getKeys('AV').length > 0, keys: wk ? 1 : getKeys('AV').length },
+    { name: 'Alpha Vantage', icon: '📈', has: wkAv || getKeys('AV').length > 0, keys: wkAv ? 1 : getKeys('AV').length },
     { name: 'SET Proxy', icon: '🔌', has: true, keys: 1 },
     { name: 'Google Sheets', icon: '📊', has: true, keys: 1 },
     { name: 'NAV Sheet', icon: '📈', has: !!(window._NAV_SHEET_URL || NAV_SHEET_DEFAULT), keys: 1 },
@@ -3013,8 +3015,10 @@ async function bmAvSeries(symbol, days) {
   const fn = weekly ? 'TIME_SERIES_WEEKLY' : 'TIME_SERIES_DAILY&outputsize=compact';
   let d = null;
   if (workerOn('AV')) {
-    d = await (await workerFetch('av=' + (weekly ? 'weekly' : 'daily') + '&symbol=' + encodeURIComponent(symbol))).json();
-    if (d.folio) d = null; // Worker ยังไม่พร้อม → ใช้ key ในเครื่อง
+    try {
+      d = await (await workerFetch('av=' + (weekly ? 'weekly' : 'daily') + '&symbol=' + encodeURIComponent(symbol))).json();
+      if (d.folio) d = null; // Worker ยังไม่พร้อม → ใช้ key ในเครื่อง
+    } catch (e) { d = null; }
   }
   if (!d) {
     const avKey = getActiveKey('AV');
