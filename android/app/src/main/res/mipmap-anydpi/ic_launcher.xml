@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/web_background" />
-    <foreground><inset android:drawable="@drawable/icon" android:inset="16.7%" /></foreground>
+    <!-- The launcher shows only the middle two thirds: without the inset a round mask cuts the cards. -->
+    <foreground><inset android:drawable="@drawable/icon" android:inset="12%" /></foreground>
 </adaptive-icon>
