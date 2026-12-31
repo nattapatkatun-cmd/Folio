@@ -598,12 +598,12 @@ function sgRenderDetail(key) {
     if (x.rsiWLow) reasons.push('RSI รายสัปดาห์ = ' + x.rsiW.toFixed(1) + ' (ต่ำกว่า 30 = ถูกขายหนัก)');
     if (x.belowEma200) reasons.push('ราคาต่ำกว่าเส้นเฉลี่ย EMA200 อยู่ ' + Math.abs(x.vsEma200).toFixed(1) + '%');
     let planTxt = '';
-    if (plans.length) planTxt = plans.map(d => '<div>• แผน ' + esc(d.ticker) + ' ปกติ ฿' + Number(d.amount).toLocaleString() + ' → พิจารณา ฿' + Math.round(d.amount * 1.25).toLocaleString() + '–฿' + Math.round(d.amount * 1.5).toLocaleString() + ' (+25–50%) ครั้งถัดไป ' + esc(dcaDisplayDate(d.nextISO)) + '</div>').join('');
+    if (plans.length) planTxt = plans.map(d => '<div>• แผน ' + esc(d.ticker) + ' ปกติ <span class="pv-amt">฿' + Number(d.amount).toLocaleString() + ' → พิจารณา ฿' + Math.round(d.amount * 1.25).toLocaleString() + '–฿' + Math.round(d.amount * 1.5).toLocaleString() + '</span> (+25–50%) ครั้งถัดไป ' + esc(dcaDisplayDate(d.nextISO)) + '</div>').join('');
     else planTxt = a.held ? '<div class="sg-muted">ยังไม่มีแผน DCA ของตัวนี้ในตาราง DCA</div>' : '<div class="sg-muted">ยังไม่ได้ถือ — ถ้าสนใจ เริ่มทยอยซื้อด้วยเงินก้อนเล็กแบบ DCA ดีกว่าซื้อครั้งเดียว</div>';
     html += '<div class="sg-dca sg-dca-on"><div class="sg-dca-h">📡 ' + (a.held ? 'เดือนนี้ซื้อเพิ่ม' : 'อยู่ในโซนน่าทยอยซื้อ') + '</div>' + reasons.map(r => '<div>' + esc(r) + '</div>').join('') + planTxt +
       '<div class="sg-muted" style="margin-top:4px;">เป็นกติกาง่าย ๆ ไม่ใช่การรับประกัน — ราคาที่ต่ำกว่า EMA200 อาจลงต่อได้อีกนาน ดูสถิติด้านล่างประกอบ</div></div>';
   } else {
-    html += '<div class="sg-dca"><div class="sg-dca-h">DCA ตามปกติ</div><div class="sg-muted">ยังไม่เข้าเงื่อนไข "ซื้อเพิ่ม" (RSI รายสัปดาห์ < 30 หรือราคาต่ำกว่า EMA200)' + (plans.length ? ' · แผน: ' + plans.map(d => esc(d.ticker) + ' ฿' + Number(d.amount).toLocaleString()).join(', ') : '') + '</div></div>';
+    html += '<div class="sg-dca"><div class="sg-dca-h">DCA ตามปกติ</div><div class="sg-muted">ยังไม่เข้าเงื่อนไข "ซื้อเพิ่ม" (RSI รายสัปดาห์ < 30 หรือราคาต่ำกว่า EMA200)' + (plans.length ? ' · แผน: ' + plans.map(d => esc(d.ticker) + ' <span class="pv-amt">฿' + Number(d.amount).toLocaleString() + '</span>').join(', ') : '') + '</div></div>';
   }
   html += sgHowto('ตัวช่วยนี้<b>ไม่ได้ให้หยุด DCA</b> — แค่บอกว่าช่วงไหน "ถูกกว่าปกติ" จนน่าใส่เพิ่ม · เงื่อนไข: RSI รายสัปดาห์ต่ำกว่า 30 <u>หรือ</u> ราคาต่ำกว่าเส้นเฉลี่ย 200 วัน (EMA200) · ตัวเลข +25–50% เป็นแค่ข้อเสนอ ให้ดูเงินสำรองตัวเองก่อน');
 

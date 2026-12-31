@@ -778,3 +778,8 @@ body:has(.modal-overlay.open) .bill-fab { display: none !important; } /* ซ่�
 /* ─── เฟส 7: หน้าเข้าสู่ระบบ (สไตล์หลักอยู่ inline ใน index.html เพื่อกันกรณี CSS เก่าค้าง) ─── */
 [hidden] { display: none !important; }
 .auth-btn { font-size: 11px; color: var(--text2); background: var(--surface); border: 0.5px solid var(--border); border-radius: 99px; padding: 3px 9px; cursor: pointer; white-space: nowrap; }
+
+/* ─── แอปเฟส 3: ซ่อนยอด (js/privacy.js) ─── */
+#pvBtn { min-width: 34px; min-height: 28px; font-size: 13px; position: relative; }
+#pvBtn::after { content: ''; position: absolute; inset: -8px -5px; } /* พื้นที่แตะ 44px */
+.pv-hide main.page input:not([type]):not(:focus), .pv-hide main.page input[type="number"]:not(:focus), .pv-hide main.page input[inputmode="decimal"]:not(:focus) { -webkit-text-security: disc; }

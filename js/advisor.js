@@ -322,7 +322,7 @@ function p17RenderExecTable() {
     var w = totalValue > 0 ? (r.value / totalValue * 100) : 0;
     html += '<tr>' +
       '<td style="' + td + 'text-align:left;font-weight:500;color:var(--text);">' + esc(r.asset) + '</td>' +
-      '<td style="' + td + '">' + Math.round(r.value).toLocaleString() + '</td>' +
+      '<td class="pv-amt" style="' + td + '">' + Math.round(r.value).toLocaleString() + '</td>' +
       '<td style="' + td + 'color:var(--text2);">' + w.toFixed(1) + '%</td>' +
       '<td style="' + td + 'color:' + (r.pl >= 0 ? 'var(--green)' : 'var(--red)') + ';">' + (r.pl >= 0 ? '+' : '') + r.pl.toFixed(1) + '%</td>' +
       '<td style="' + td + 'color:' + (Math.abs(r.drift) > 5 ? 'var(--amber)' : 'var(--text2)') + ';">' + (r.drift >= 0 ? '+' : '') + r.drift.toFixed(1) + '%</td>' +
@@ -332,7 +332,7 @@ function p17RenderExecTable() {
   });
   html += '<tr>' +
     '<td style="' + td + 'text-align:left;font-weight:600;color:var(--text);border-bottom:none;">รวม (' + rows.length + ')</td>' +
-    '<td style="' + td + 'font-weight:600;color:var(--text);border-bottom:none;">' + Math.round(totalValue).toLocaleString() + '</td>' +
+    '<td class="pv-amt" style="' + td + 'font-weight:600;color:var(--text);border-bottom:none;">' + Math.round(totalValue).toLocaleString() + '</td>' +
     '<td style="' + td + 'border-bottom:none;">100%</td>' +
     '<td style="' + td + 'font-weight:600;color:' + (totalPL >= 0 ? 'var(--green)' : 'var(--red)') + ';border-bottom:none;">' + (totalPL >= 0 ? '+' : '') + '฿' + Math.round(totalPL).toLocaleString() + '</td>' +
     '<td style="' + td + 'border-bottom:none;" colspan="3"></td>' +
@@ -666,10 +666,11 @@ async function p17bRun() {
 
   var analysisLines = [];
   var analysisEl = document.getElementById('p17panel-summary');
-  if (analysisEl && analysisEl.innerText && analysisEl.innerText.length > 50) {
+  const analysisText = analysisEl ? pvRead(analysisEl, 'innerText') : '';
+  if (analysisText && analysisText.length > 50) {
     analysisLines.push('');
     analysisLines.push('ผลวิเคราะห์พอร์ตล่าสุด:');
-    analysisLines.push(analysisEl.innerText.slice(0, 800));
+    analysisLines.push(analysisText.slice(0, 800));
   }
   var analysisSummary = analysisLines.join('\n');
 

@@ -1620,7 +1620,7 @@ function renderTrades() {
         <td><span class="trade-type ${t.type==='BUY'?'buy':'sell'}">${t.type==='BUY'?'ซื้อ':'ขาย'}</span></td>
         <td>${esc(t.asset)}</td>
         <td>${esc(priceShow)}</td>
-        <td>${esc(t.qty)}</td>
+        <td class="pv-amt">${esc(t.qty)}</td>
         <td style="color:var(--text2);font-size:11px;">${totalShow}${t.fee ? '<div style="font-size:9px;color:var(--text3);">fee ฿'+Number(t.fee).toLocaleString()+'</div>' : ''}</td>
         <td style="white-space:nowrap;">
           <button onclick="openEditTrade('${t.id}')" style="background:none;border:none;cursor:pointer;font-size:14px;padding:2px 4px;" title="แก้ไข">✏️</button>

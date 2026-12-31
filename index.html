@@ -14,6 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=DM+Serif+Display&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<script src="js/privacy.js"></script>
 <!-- Firebase -->
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
@@ -90,6 +91,7 @@ onAuthStateChanged(auth, user => {
   authUser = user;
   authResolved = true;
   if (!user) { localStorage.removeItem('folio_SHEET_KEY'); delete window._SHEET_KEY; } // รหัสของ Sheet ไม่ค้างในเครื่องหลังออกจากระบบ
+  if (!user && typeof window.pvSignedOut === 'function') window.pvSignedOut(); // ออกจากระบบจากหน้าล็อก → ยกเลิกล็อก
   if (!user && wasSignedIn) { location.reload(); return; } // ออกจากระบบ → โหลดหน้าใหม่ให้ state/listener ล้างตาม
   if (user) { wasSignedIn = true; authErr(''); }
   setAuthUi();
@@ -301,6 +303,7 @@ if (window._folioReady) tryAttachListeners();
       <button class="nav-btn" data-group="settings" onclick="navGo('settings')">⚙️ ตั้งค่า</button>
     </nav>
     <div class="topbar-right">
+      <button class="auth-btn" id="pvBtn" onclick="pvToggle()" aria-label="ซ่อนยอดเงิน">👁️</button>
       <button class="auth-btn" id="authBtn" style="display:none;" onclick="if(confirm('ออกจากระบบ?'))FBAuth.signOut()">ออก</button>
       <span class="offline-badge" id="offlineBadge" style="display:none;" title="ไม่มีอินเทอร์เน็ต — รายการที่บันทึกจะเก็บในเครื่องและซิงก์ให้เองเมื่อกลับมาออนไลน์">📴 ออฟไลน์</span>
       <span class="date-badge" id="dateDisplay"></span>
@@ -377,7 +380,7 @@ if (window._folioReady) tryAttachListeners();
     <!-- สัญญาณตลาด: Macro + ปฏิทินเศรษฐกิจ -->
     <div class="card" style="margin-bottom:14px;">
       <div class="card-title">🌐 ภาพรวมตลาด (Macro) <button class="action" onclick="sgLoadMacro()">↻ รีเฟรช</button></div>
-      <div class="sg-macro-grid" id="sgMacroGrid"></div>
+      <div class="sg-macro-grid pv-public" id="sgMacroGrid"></div>
       <div class="sg-msub" id="sgMacroStatus" style="margin-top:6px;"></div>
       <details class="sg-howto"><summary>วิธีอ่าน</summary><div>
         สีขอบซ้ายบอก <b>"ผลต่อพอร์ตเรา"</b> ของการเปลี่ยนแปลงวันนี้ ไม่ใช่แค่ขึ้น/ลง: <span class="sg-t-good">เขียว = ดีต่อพอร์ต</span>, <span class="sg-t-bad">แดง = กดดันพอร์ต</span>, เทา = แทบไม่เปลี่ยน<br>
@@ -389,7 +392,7 @@ if (window._folioReady) tryAttachListeners();
       </div></details>
       <div id="sgFundWrap" style="display:none;margin-top:14px;">
         <div class="sg-fund-head"><span class="sg-sect" style="margin:0;">📈 กองทุนที่ถือ (NAV)</span><span class="sg-rngs" id="sgFundRanges"></span></div>
-        <div class="sg-macro-grid sg-fund-grid" id="sgFundGrid"></div>
+        <div class="sg-macro-grid sg-fund-grid pv-public" id="sgFundGrid"></div>
         <div class="sg-msub" style="margin-top:6px;">NAV จากแท็บ History ใน Portfolio Sheet (ที่เดียวกับราคาในแอป เก็บตั้งแต่ เม.ย. 2026) กองที่ไม่มีในแท็บนั้นใช้ ก.ล.ต. · NAV ประกาศวันละครั้ง (กองต่างประเทศมักช้า 1–2 วันทำการ) · เส้นประ = ต้นทุนเฉลี่ยของเรา · แตะการ์ดเพื่อดูสัญญาณของกองนั้น</div>
       </div>
     </div>
@@ -755,7 +758,7 @@ if (window._folioReady) tryAttachListeners();
       <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;" id="bmCustomTags"></div>
 
       <div id="bmRiskRow" style="display:none;flex-wrap:wrap;gap:8px;margin-bottom:12px;"></div>
-      <div id="bmChartsWrap" style="display:flex;flex-direction:column;gap:14px;"></div>
+      <div id="bmChartsWrap" class="pv-public" style="display:flex;flex-direction:column;gap:14px;"></div>
       <div id="bmChartEmpty" style="text-align:center;padding:20px;font-size:12px;color:var(--text3);">กด ↻ ดึงข้อมูล เพื่อดู trend chart</div>
     </div>
 
@@ -920,7 +923,7 @@ if (window._folioReady) tryAttachListeners();
   </main>
 
   <!-- ─────────── SETTINGS PAGE ─────────── -->
-  <main class="page" id="page-signals">
+  <main class="page pv-public" id="page-signals">
     <div class="invest-tabs"></div>
     <div class="page-header">
       <div class="page-greeting">สัญญาณรายสินทรัพย์ · ตัวช่วย DCA</div>
@@ -972,6 +975,21 @@ if (window._folioReady) tryAttachListeners();
     </div>
 
     <!-- เฟส 1 (แอป): ล็อกข้อมูล — ปุ่มตรวจอ่านอย่างเดียว -->
+    <div class="card" style="margin-bottom:14px;" id="pvCard">
+      <div class="card-title">🔐 ล็อกแอปและซ่อนยอด</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">
+        ใช้นิ้ว ใบหน้า หรือ PIN ของเครื่อง ถามเมื่อเปิดแอปและเมื่อพับแอปเกิน 1 นาที<br>
+        <span style="color:var(--text3);">ตั้งแยกแต่ละเครื่อง · เป็นการล็อกหน้าจอ ไม่ใช่การเข้ารหัสข้อมูล</span>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <button class="btn-ghost" style="font-size:12px;" id="pvLockBtn" onclick="pvLockToggle()">เปิดการล็อก</button>
+        <span id="pvLockState" role="status" style="font-size:12px;"></span>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-top:8px;min-height:44px;cursor:pointer;">
+        <input type="checkbox" id="pvVeilBox" onchange="pvVeilSet(this.checked)"> บังหน้าจอเมื่อสลับแอป (ปิดได้ถ้าใช้แบ่งจอ)
+      </label>
+      <div style="font-size:11.5px;color:var(--text3);line-height:1.6;">ซ่อนยอดเงินด้วยปุ่ม 👁️ ด้านบน · ช่องกรอกและกล่องยืนยันยังแสดงยอดจริง</div>
+    </div>
     <div class="card" style="margin-bottom:14px;border:1.5px solid var(--accent-light);" id="secCard">
       <div class="card-title">🔒 ล็อกข้อมูลให้เข้าได้เฉพาะคุณ</div>
       <div style="font-size:12px;color:var(--text2);line-height:1.7;">

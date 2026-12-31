@@ -508,7 +508,7 @@ function billRenderCategories(t) {
       onClick: (e, els) => { if (els.length) billDrill('cat', keys[els[0].index]); },
       plugins: {
         legend: { display: false },
-        tooltip: { callbacks: { label: c => c.label + ': ' + billFmt0(c.parsed) } }
+        tooltip: { callbacks: { label: c => c.label + ': ' + pvText(billFmt0(c.parsed)) } }
       }
     }
   });
@@ -536,10 +536,10 @@ function billRenderTrend() {
       responsive: true, maintainAspectRatio: false,
       plugins: {
         legend: { position: 'top', labels: { font: { size: 10 }, boxWidth: 12, padding: 10, color: textColor } },
-        tooltip: { callbacks: { label: c => c.dataset.label + ': ' + billFmt0(c.parsed.y) } }
+        tooltip: { callbacks: { label: c => c.dataset.label + ': ' + pvText(billFmt0(c.parsed.y)) } }
       },
       scales: {
-        y: { ticks: { font: { size: 10 }, color: textColor, callback: v => Math.abs(v) >= 1000 ? (v / 1000) + 'k' : v }, grid: { color: 'rgba(128,128,128,0.12)' } },
+        y: { ticks: { font: { size: 10 }, color: textColor, callback: v => pvText(Math.abs(v) >= 1000 ? (v / 1000) + 'k' : String(v)) }, grid: { color: 'rgba(128,128,128,0.12)' } },
         x: { ticks: { font: { size: 10 }, color: textColor }, grid: { display: false } }
       }
     }
@@ -620,7 +620,7 @@ function billRenderList() {
     sumEl.innerHTML = rt.count
       ? parts.join(' · ') + ` <span style="color:var(--text3);">· ${rt.count} รายการ</span>`
       : '<span style="color:var(--text3);">ไม่มีรายการ' + (filtered || q ? 'ที่ตรงกับตัวกรอง' : '') + 'ในช่วงนี้</span>';
-    if (filtered || q) sumEl.innerHTML = '<span style="color:var(--text3);">ตามตัวกรอง · ' + esc(range.label) + ':</span> ' + sumEl.innerHTML;
+    if (filtered || q) sumEl.innerHTML = '<span style="color:var(--text3);">ตามตัวกรอง · ' + esc(range.label) + ':</span> ' + pvRead(sumEl, 'innerHTML');
   }
   const rows = (state.transactions || []).filter(match).sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')) || ((b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)));
   if (!rows.length) {
@@ -2046,6 +2046,7 @@ function billRunAi() {
 async function billHandleShareLaunch() {
   const params = new URLSearchParams(location.search);
   if (!params.has('share-target')) return;
+  await pvUnlocked(); // ล็อกอยู่: ยังไม่แตะรูปหรือ URL จนกว่าจะปลด
   history.replaceState(null, '', location.pathname);
   showPage('bills');
   if (params.get('share-target') === 'error') { showToast('รับไฟล์ที่แชร์ไม่สำเร็จ ลองอีกครั้ง'); return; }
@@ -2085,7 +2086,8 @@ const FOLIO_LINKS = {
     document.getElementById('dcaPlanList').scrollIntoView({ block: 'center' });
   }
 };
-function folioOpenLink() {
+async function folioOpenLink() {
+  await pvUnlocked();
   const m = location.hash.match(/^#go=([\w-]+)$/);
   if (!m) return;
   history.replaceState(null, '', location.pathname + location.search); // รีเฟรชแล้วไม่เด้งกลับมาหน้านี้อีก
