@@ -172,7 +172,7 @@ class AppTest {
         // Only Apps Script may be read.
         var asked = ""
         Portfolio(app, zone) { asked = it; "{}" }.readTotals()
-        assertEquals(Portfolio.SHEET + "?folioKey=k1", asked)
+        assertEquals(Portfolio.SHEET + "?token=k1", asked)
         p.forget()
         Portfolio(app, zone) { asked = it; "{}" }.readTotals()
         assertEquals(Portfolio.SHEET, asked)

@@ -1254,13 +1254,16 @@ async function secSheetKey() {
   localStorage.setItem('folio_SHEET_KEY', key);
   return key;
 }
-async function secCopySheetScript() {
+// ปกติคัดลอกแค่ 2 บรรทัดของรหัส: สคริปต์จริงของเจ้าของมีส่วนดึง NAV ฯลฯ ที่เทมเพลตไม่มี ห้ามให้วางทับ · full = โค้ดเต็มสำหรับ Sheet ใหม่
+async function secCopySheetScript(full) {
   try {
     if ((await secFirestoreState()).open !== false) { secSay('secSheetOut', false, 'ทำข้อ 1 ให้ผ่านก่อน เพราะรหัสถูกเก็บใน Firestore'); return; }
     // rules แบบ request.auth != null ก็ตอบ 403 กับคนไม่ล็อกอินเหมือนกัน แต่บัญชี Google ไหนก็อ่านรหัสได้ → ให้เจ้าของยืนยันเอง
     if (!confirm('rules ใน Firebase Console ตรงกับในการ์ดนี้ (มี UID ของคุณ) แล้วใช่ไหม?\n\nถ้ายัง บัญชี Google อื่นอาจอ่านรหัสของ Sheet ได้')) { secSay('secSheetOut', false, 'วาง rules ในข้อ 1 ให้ตรงก่อน แล้วค่อยคัดลอก'); return; }
-    await p17CopyAppScript(await secSheetKey());
-    secSay('secSheetOut', true, 'คัดลอกโค้ดพร้อมรหัสแล้ว วางใน Apps Script แล้ว deploy เวอร์ชันใหม่ตามขั้นตอนด้านล่าง');
+    const key = await secSheetKey();
+    if (full) await p17CopyAppScript(key);
+    else await navigator.clipboard.writeText(`const API_TOKEN = '${key}';\nconst ENFORCE_TOKEN = true;`);
+    secSay('secSheetOut', true, full ? 'คัดลอกโค้ดเต็มแล้ว ใช้กับ Sheet ใหม่ที่ยังไม่มีสคริปต์เท่านั้น' : 'คัดลอก 2 บรรทัดแล้ว วางแทน 2 บรรทัดเดิมในสคริปต์ แล้ว deploy เป็น New version');
   } catch (e) { secSay('secSheetOut', false, 'ทำไม่สำเร็จ: ' + e.message); }
 }
 function secSay(id, ok, text) {
@@ -1302,7 +1305,7 @@ const FOLIO_KEY_ = '__FOLIO_KEY__';
 function folioAllowed_(key) { return FOLIO_KEY_.length >= 32 && String(key || '') === FOLIO_KEY_; }
 
 function doGet(e) {
-  if (!folioAllowed_(e && e.parameter && e.parameter.folioKey)) return json({ ok: false, error: 'unauthorized' });
+  if (!folioAllowed_(e && e.parameter && e.parameter.token)) return json({ ok: false, error: 'unauthorized' });
   // App ส่ง update_holding มาทาง GET query string (ไม่ใช่ POST body) เพื่อเลี่ยงปัญหา CORS preflight
   if (e.parameter && e.parameter.action === 'update_holding') {
     return handleUpdateHolding(e.parameter);
@@ -1339,7 +1342,7 @@ function doGet(e) {
 function doPost(e) {
   try {
     const payload = JSON.parse(e.postData.contents);
-    if (!folioAllowed_(payload.folioKey)) return json({ ok: false, error: 'unauthorized' });
+    if (!folioAllowed_(payload.token)) return json({ ok: false, error: 'unauthorized' });
     if (payload.action === 'update_holding') return handleUpdateHolding(payload);
     return ContentService.createTextOutput(JSON.stringify({ok:true})).setMimeType(ContentService.MimeType.JSON);
   } catch(err) {

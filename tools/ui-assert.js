@@ -1011,7 +1011,7 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     const cors = { 'access-control-allow-origin': '*' };
     await s.p.route('https://firestore.googleapis.com/**', r => r.fulfill({ status: fs, headers: cors, contentType: 'application/json', body: '{}' }));
     await s.p.route('https://script.google.com/**', r => {
-      const ok = !locked || new URL(r.request().url()).searchParams.get('folioKey') === sheetKey;
+      const ok = !locked || new URL(r.request().url()).searchParams.get('token') === sheetKey;
       r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(ok ? { holdings: [], inputs: {} } : { ok: false, error: 'unauthorized' }) });
     });
     try {
@@ -1033,7 +1033,8 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       await s.p.evaluate(() => secCopySheetScript());
       sheetKey = await s.p.evaluate(async () => (await FB.get('settings', 'urls')).SHEET_KEY);
       assert.match(sheetKey, /^[0-9a-f]{48}$/);
-      assert.ok((await s.p.evaluate(() => window.__clip[0])).includes("FOLIO_KEY_ = '" + sheetKey + "'"));
+      assert.ok((await s.p.evaluate(() => window.__clip[0])) === "const API_TOKEN = '" + sheetKey + "';\nconst ENFORCE_TOKEN = true;"); // แค่ 2 บรรทัด ไม่ใช่สคริปต์ทั้งไฟล์
+      await s.p.evaluate(() => secCopySheetScript(true)); assert.ok((await s.p.evaluate(() => window.__clip.pop())).includes("FOLIO_KEY_ = '" + sheetKey + "'"));
       await s.p.evaluate(() => secCopySheetScript());
       assert.equal(await s.p.evaluate(async () => (await FB.get('settings', 'urls')).SHEET_KEY), sheetKey); // กดซ้ำได้รหัสเดิม
       await s.p.evaluate(() => saveSettings());

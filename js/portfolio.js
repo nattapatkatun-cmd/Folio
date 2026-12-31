@@ -40,7 +40,7 @@ function sheetRequestUrl(base, params) {
   const p = new URLSearchParams(params || {});
   const own = window._PORTFOLIO_SHEET_URL || localStorage.getItem('folio_PORTFOLIO_SHEET_URL') || '';
   const key = window._SHEET_KEY || localStorage.getItem('folio_SHEET_KEY') || '';
-  if (key && base.trim() === own.trim()) p.set('folioKey', key);
+  if (key && base.trim() === own.trim()) p.set('token', key);
   const q = p.toString();
   return q ? base.trim() + (base.includes('?') ? '&' : '?') + q : base.trim();
 }
