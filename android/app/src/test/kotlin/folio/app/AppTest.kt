@@ -163,7 +163,7 @@ class AppTest {
         fun at(h: Int) = day.atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
         p.readCloud(object : Cloud {
             override suspend fun dca() = listOf("1" to mapOf<String, Any?>("ticker" to "VOO", "amount" to 5000L, "nextISO" to "2026-12-31"), "2" to mapOf<String, Any?>("ticker" to "OLD"))
-            override suspend fun sheetUrl() = "https://evil.example/exec"
+            override suspend fun sheet() = "https://evil.example/exec" to "k1"
         })
         assertEquals(listOf("VOO"), p.plans.map { it.ticker })
         assertTrue(p.due(at(8)).isEmpty())
@@ -172,13 +172,19 @@ class AppTest {
         // Only Apps Script may be read.
         var asked = ""
         Portfolio(app, zone) { asked = it; "{}" }.readTotals()
+        assertEquals(Portfolio.SHEET + "?folioKey=k1", asked)
+        p.forget()
+        Portfolio(app, zone) { asked = it; "{}" }.readTotals()
         assertEquals(Portfolio.SHEET, asked)
     }
 
     @Test fun aFailedReadKeepsTheLastTotals() = runBlocking {
         assertTrue(Portfolio(app) { """{"holdings":[{"Market Value":100,"Unrealized P/L":10}]}""" }.readTotals(5))
         assertFalse(Portfolio(app) { "<html>" }.readTotals(6))
+        assertFalse(Portfolio(app) { """{"ok":false,"error":"unauthorized"}""" }.readTotals(7))
         assertEquals(Totals(100.0, 10.0, 5), app.portfolio.totals)
+        app.portfolio.forget()
+        assertNull(app.portfolio.totals)
     }
 
     @Test fun theDefaultSheetIsThatOfTheWebApp() = assertTrue(File("../../js/portfolio.js").readText().contains("PORTFOLIO_SHEET_DEFAULT = '${Portfolio.SHEET}'"))
@@ -194,7 +200,7 @@ class AppTest {
         p.readTotals()
         p.readCloud(object : Cloud {
             override suspend fun dca() = listOf("1" to mapOf<String, Any?>("ticker" to "K-US500X-A(A)", "amount" to 5000L, "nextISO" to app.portfolio.today().plusDays(1).toString()))
-            override suspend fun sheetUrl(): String? = null
+            override suspend fun sheet() = null to null
         })
         val v = view("widget")
         assertEquals("฿1,284,500", v.findViewById<TextView>(R.id.total).text)

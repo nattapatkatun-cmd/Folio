@@ -773,7 +773,7 @@ async function sgLoadSheetNav(list) {
   if (!base) { _sgSheetNavErr = 'ยังไม่ได้ตั้ง Portfolio Sheet URL'; return; }
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 45000);
   try {
-    const r = await fetch(base + (base.includes('?') ? '&' : '?') + 'action=nav_history', { redirect: 'follow', signal: ctl.signal });
+    const r = await fetch(sheetRequestUrl(base, { action: 'nav_history' }), { redirect: 'follow', signal: ctl.signal });
     const d = await r.json();
     if (!d || d.ok !== true || !d.series) {
       // Apps Script รุ่นที่ยังไม่มีคำสั่งนี้จะตอบข้อมูล holdings ตามปกติ (ไม่มี ok/series)

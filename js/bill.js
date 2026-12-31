@@ -1943,15 +1943,16 @@ async function billBackupSheet() {
   const months = Object.keys(byMonth).sort();
   const base = window._PORTFOLIO_SHEET_URL || localStorage.getItem('folio_PORTFOLIO_SHEET_URL') || window._SHEETS_URL || SHEETS_URL;
   showToast('กำลังส่งไป Google Sheet...');
-  let ok = 0, unsupported = false, unsure = 0;
+  let ok = 0, unsupported = false, unsure = 0, refused = '';
   try {
     for (const m of months) {
       const params = new URLSearchParams({ action: 'clear_append', tab: 'Bills_' + m, data: JSON.stringify({ headers: BILL_EXPORT_HEADERS, rows: billRowsForExport(byMonth[m]) }) });
-      const url = base + '?' + params.toString();
+      const url = sheetRequestUrl(base, params);
       const res = await fetch(url, { redirect: 'follow', mode: 'cors' });
       let j = null;
       try { j = await res.json(); } catch (_) {}
       if (j && j.ok) ok++;
+      else if (j && j.error) { refused = String(j.error); break; }
       else if (j && (j.holdings || j.timestamp)) { unsupported = true; break; }
       else unsure++;
     }
@@ -1959,7 +1960,8 @@ async function billBackupSheet() {
     showToast('ส่งไป Sheet ไม่สำเร็จ (' + e.message + ') — ใช้ ⬇️ CSV แทน' + (ok ? ' · ส่งสำเร็จแล้ว ' + ok + ' เดือน' : ''));
     return;
   }
-  if (unsupported) showToast('⚠️ Apps Script ยังไม่รองรับ action clear_append — ใช้ ⬇️ CSV แทน');
+  if (refused) showToast('⚠️ Sheet ไม่รับข้อมูล: ' + (refused === 'unauthorized' ? 'รหัสไม่ตรง ดู 🔒 ล็อกข้อมูล ใน ⚙️' : refused.slice(0, 80)) + (ok ? ' · ส่งสำเร็จแล้ว ' + ok + ' เดือน' : ''));
+  else if (unsupported) showToast('⚠️ Apps Script ยังไม่รองรับ action clear_append — ใช้ ⬇️ CSV แทน');
   else if (unsure) showToast('ส่งแล้ว — ตรวจแท็บ Bills_YYYY-MM ใน Sheet (' + ok + ' เดือนยืนยันแล้ว)');
   else showToast('✅ สำรอง ' + list.length + ' รายการไป ' + ok + ' แท็บ (Bills_' + months[0] + (months.length > 1 ? ' … ' + months[months.length - 1] : '') + ') แล้ว');
 }

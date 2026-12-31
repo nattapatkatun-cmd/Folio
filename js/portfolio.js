@@ -34,6 +34,17 @@ const SHEETS_URL = 'https://script.google.com/macros/s/AKfycbxjdzzg_dDVC2fSHdF7P
 const NAV_SHEET_DEFAULT = 'https://script.google.com/macros/s/AKfycbx7nhAqsew76aq0rKUsfjPCEG8Aaz4KexYN6i9onNdiV7d7_iN8stlVtABV4bK1-dLf/exec';
 const PORTFOLIO_SHEET_DEFAULT = 'https://script.google.com/macros/s/AKfycbxKHbm-Ge9XTk5CRKstK1UEMhamsXpvWCAJCcEcnYqyLqEoXWgGXzg0ubzEJpZeIxo/exec';
 
+// Portfolio Sheet: แนบรหัสลับ (settings/urls.SHEET_KEY) ทุกคำขอ — URL อยู่ใน repo สาธารณะ Apps Script จึงต้องตรวจรหัสเอง
+// ส่งรหัสเฉพาะไป Portfolio Sheet เท่านั้น (บางจุดถอยไปใช้ URL ของ Sheet อื่น)
+function sheetRequestUrl(base, params) {
+  const p = new URLSearchParams(params || {});
+  const own = window._PORTFOLIO_SHEET_URL || localStorage.getItem('folio_PORTFOLIO_SHEET_URL') || '';
+  const key = window._SHEET_KEY || localStorage.getItem('folio_SHEET_KEY') || '';
+  if (key && base.trim() === own.trim()) p.set('folioKey', key);
+  const q = p.toString();
+  return q ? base.trim() + (base.includes('?') ? '&' : '?') + q : base.trim();
+}
+
 // --- Currency helpers: h.value always stores THB market value ---
 function fxRate(h) { return h.currency === 'USD' ? usdThbRate() : 1; }
 function valueThb(h) {
@@ -1429,7 +1440,7 @@ async function addHolding() {
       qty: String(shares),
       price: String(price)
     });
-    fetch(base + '?' + params.toString()).catch(() => {});
+    fetch(sheetRequestUrl(base, params)).catch(() => {});
   }
 }
 
