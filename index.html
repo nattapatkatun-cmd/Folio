@@ -287,9 +287,10 @@ if (window._folioReady) tryAttachListeners();
 </script>
 </head>
 <body>
-<div class="login-gate" id="loginGate" style="display:none;position:fixed;inset:0;z-index:9000;background:#F7F1F4;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:'DM Sans',system-ui,sans-serif;">
-  <div style="font-family:'DM Serif Display',Georgia,serif;font-size:34px;color:#14121A;">folio<em style="color:#D95070;font-style:normal;">.</em></div>
-  <div style="font-size:13px;color:#524E5E;margin-bottom:14px;">ความมั่งคั่งของคุณ</div>
+<div class="login-gate" id="loginGate" style="display:none;position:fixed;inset:0;z-index:9000;background:#FAF5F7;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:'DM Sans',system-ui,sans-serif;">
+  <img src="icons/icon-192.png" alt="" width="64" height="64" style="border-radius:16px;" onerror="this.remove()">
+  <div style="font-family:'DM Serif Display',Georgia,serif;font-size:34px;color:#1F1519;">folio<em style="color:#D95070;font-style:normal;">.</em></div>
+  <div style="font-size:13px;color:#63515B;margin-bottom:14px;">ความมั่งคั่งของคุณ</div>
   <button class="lg-btn" onclick="FBAuth.signIn()" style="background:#D95070;color:#fff;border:0;border-radius:99px;padding:12px 22px;font-size:14px;font-weight:500;cursor:pointer;font-family:inherit;">เข้าสู่ระบบด้วย Google</button>
   <div class="lg-err" id="loginErr" style="font-size:12px;color:#DC2626;min-height:16px;max-width:320px;"></div>
 </div>
@@ -297,7 +298,7 @@ if (window._folioReady) tryAttachListeners();
 
   <!-- Top Bar -->
   <header class="topbar">
-    <div class="logo">folio<em>.</em></div>
+    <div class="logo"><img class="logo-ic" src="icons/icon-192.png" alt="" width="26" height="26" onerror="this.remove()"><span>folio<em>.</em></span></div>
     <nav class="nav">
       <button class="nav-btn active" data-group="overview" onclick="navGo('overview')">ภาพรวม</button>
       <button class="nav-btn" data-group="invest" onclick="navGo('invest')">📈 ลงทุน</button>
@@ -306,6 +307,7 @@ if (window._folioReady) tryAttachListeners();
     </nav>
     <div class="topbar-right">
       <button class="auth-btn" id="pvBtn" onclick="pvToggle()" aria-label="ซ่อนยอดเงิน">👁️</button>
+      <button class="ai-top-btn" id="aiTopBtn" onclick="aihOpenSheet()" aria-label="ผู้ช่วย AI">✨ AI</button>
       <button class="auth-btn" id="authBtn" style="display:none;" onclick="if(confirm('ออกจากระบบ?'))FBAuth.signOut()">ออก</button>
       <span class="offline-badge" id="offlineBadge" style="display:none;" title="ไม่มีอินเทอร์เน็ต — รายการที่บันทึกจะเก็บในเครื่องและซิงก์ให้เองเมื่อกลับมาออนไลน์">📴 ออฟไลน์</span>
       <span class="date-badge" id="dateDisplay"></span>
@@ -354,6 +356,11 @@ if (window._folioReady) tryAttachListeners();
           <div class="bar-note" id="twrLine" style="margin-top:3px;"></div>
           <div class="bar-note" id="fxLine" style="margin-top:3px;"></div>
           <div class="bar-note" id="reconcileNote" style="margin-top:3px;color:var(--amber);display:none;"></div>
+        </div>
+        <div class="quick-actions">
+          <button type="button" class="qa-btn qa-primary" onclick="billOpenManual()">＋ จดบิล</button>
+          <button type="button" class="qa-btn" onclick="openModal('billAddModal')">📷 สแกน</button>
+          <button type="button" class="qa-btn" onclick="openModal('trade-modal')">＋ ซื้อ/DCA</button>
         </div>
       </div>
 
@@ -465,7 +472,7 @@ if (window._folioReady) tryAttachListeners();
 
     <!-- ผู้ช่วย AI: ศูนย์รวมถาม-ตอบ -->
     <div class="card" style="margin-bottom:14px;" id="aihCard">
-      <div class="card-title">🤖 ผู้ช่วย AI <button class="action" id="aihClearBtn" onclick="aihClear()" style="display:none;">ล้างแชต</button></div>
+      <div class="card-title">🤖 ผู้ช่วย AI <span style="display:flex;gap:6px;align-items:center;"><button class="action" id="aihClearBtn" onclick="aihClear()" style="display:none;">ล้างแชต</button><button class="action" id="aihCloseBtn" onclick="aihCloseSheet()" aria-label="ปิดผู้ช่วย AI">✕</button></span></div>
       <div class="aih-chips">
         <button class="aih-chip" onclick="aihPreset('buy')">💰 เดือนนี้ควรซื้ออะไร</button>
         <button class="aih-chip" onclick="aihPreset('health')">📊 พอร์ตตอนนี้เป็นยังไง</button>
@@ -1628,6 +1635,7 @@ if (window._folioReady) tryAttachListeners();
 <div class="toast" id="toast"></div>
 <div class="bill-undo" id="billUndo" role="status"><span id="billUndoMsg"></span><button id="billUndoBtn" onclick="billUndoRun()">เลิกทำ</button></div>
 
+<div class="aih-backdrop" id="aihBackdrop" onclick="aihCloseSheet()"></div>
 <script src="js/bill-core.js"></script>
 <script src="js/portfolio.js"></script>
 <!-- Chart.js -->
