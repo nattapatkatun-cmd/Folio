@@ -12,12 +12,15 @@ import android.content.pm.PackageManager
 import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore.Images.Media
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.activity.compose.setContent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkInfo
@@ -44,6 +47,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /** The phone's photos. Answers only what Photos asks. */
 class FakePhotos : ContentProvider() {
@@ -61,6 +65,13 @@ class FakePhotos : ContentProvider() {
     override fun insert(uri: Uri, v: ContentValues?) = null
     override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
     override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
+}
+
+open class FakeCloud : Cloud {
+    override suspend fun dca() = emptyList<Pair<String, Map<String, Any?>>>()
+    override suspend fun sheet(): Pair<String?, String?> = null to null
+    override suspend fun subscriptions() = emptyList<Map<String, Any?>>()
+    override suspend fun cards() = emptyMap<String, Any?>()
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -114,6 +125,9 @@ class AppTest {
         val copies = photos.copies(listOf(7, 8))
         assertEquals(2, copies.size)
         copies.forEach { assertEquals("${app.packageName}.files", it.authority); assertTrue(it.lastPathSegment!!.endsWith(".png")) }
+        // Those of the photo picker. Here, because FileProvider keeps the folder of the first test that uses it.
+        val picked = photos.copiesOf(listOf(Uri.parse("content://media/picker/0/com.x/media/7"), Uri.parse("content://media/picker/0/com.x/media/8"), Uri.parse("content://none/9")))
+        assertEquals(2, picked.toSet().size)
         val shared = SharingUtils.retrieveShareDataFromIntent(FolioActivity.share(app, copies))!!
         assertEquals(copies, shared.uris)
         // The browser helper drops them unless the activity vouches for them.
@@ -139,7 +153,7 @@ class AppTest {
         val web = File("../../js/bill.js").readText().substringAfter("const FOLIO_LINKS").substringBefore("\n};")
         val sources = File("src/main").walk().filter { it.extension in listOf("kt", "xml") }.joinToString("\n") { it.readText() }
         val pages = Regex("""(?:FolioActivity\.at\([^,]+, "|open\(context, \d+, "|#go=)([\w-]+)""").findAll(sources).map { it.groupValues[1] }.toSet()
-        assertEquals(setOf("overview", "dca", "bills", "bill-add"), pages)
+        assertEquals(setOf("overview", "dca", "bills", "bill-add", "cards", "recur"), pages)
         pages.forEach { assertTrue(it, Regex("""^\s*'?$it'?:""", RegexOption.MULTILINE).containsMatchIn(web)) }
     }
 
@@ -161,7 +175,7 @@ class AppTest {
         val p = Portfolio(app, zone)
         val day = LocalDate.of(2026, 12, 31)
         fun at(h: Int) = day.atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
-        p.readCloud(object : Cloud {
+        p.readCloud(object : FakeCloud() {
             override suspend fun dca() = listOf("1" to mapOf<String, Any?>("ticker" to "VOO", "amount" to 5000L, "nextISO" to "2026-12-31"), "2" to mapOf<String, Any?>("ticker" to "OLD"))
             override suspend fun sheet() = "https://evil.example/exec" to "k1"
         })
@@ -176,6 +190,43 @@ class AppTest {
         p.forget()
         Portfolio(app, zone) { asked = it; "{}" }.readTotals()
         assertEquals(Portfolio.SHEET, asked)
+    }
+
+    @Test fun cardsAndSubscriptionsAreRemindedOfOnceEach() = runBlocking {
+        val zone = ZoneId.systemDefault()
+        val p = Portfolio(app, zone)
+        val today = p.today()
+        fun at(h: Int) = today.atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
+        p.remind = false
+        p.readCloud(object : FakeCloud() {
+            override suspend fun cards() = mapOf("cards" to listOf(mapOf("card" to "KTC", "end" to "x", "due" to today.plusDays(3).toString(), "left" to 1234.5), mapOf("card" to "UOB", "due" to today.plusDays(9).toString(), "left" to 5L)))
+            override suspend fun subscriptions() = listOf(mapOf<String, Any?>("name" to "Netflix", "amount" to 419L, "active" to true, "cycle" to "monthly", "startDate" to today.plusDays(1).toString(), "card" to "KTC"))
+        })
+        assertEquals(listOf("Netflix", "KTC", "UOB"), p.bills.map { it.name })
+        assertTrue(p.dueBills(at(8)).isEmpty())
+        val due = p.dueBills(at(9))
+        assertEquals(listOf("Netflix", "KTC"), due.map { it.name })
+        assertTrue(p.dueBills(at(10)).isEmpty())
+        allow(Manifest.permission.POST_NOTIFICATIONS)
+        due.forEach { Notices(app).due(it, today) }
+        val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.filter { it.id == Notices.DUE }.map { it.notification }
+        assertEquals(setOf("Netflix จะตัดเงินพรุ่งนี้", "บัตร KTC ครบกำหนดอีก 3 วัน"), shown.map { it.extras.getString("android.title") }.toSet())
+        shown.forEach { assertFalse(it.publicVersion.extras.toString().contains("฿")) }
+        assertEquals(setOf("cards", "recur"), shown.map { shadowOf(it.contentIntent).savedIntent.data!!.fragment!!.removePrefix("go=") }.toSet())
+        p.remindBills = false
+        assertTrue(p.dueBills(at(11)).isEmpty())
+        p.forget()
+        assertTrue(p.bills.isEmpty())
+    }
+
+    @Test fun theScanShortcutOpensThePhotoPicker() {
+        val net = app.getSystemService(ConnectivityManager::class.java)
+        shadowOf(net).setNetworkCapabilities(net.activeNetwork, ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) })
+        val scan = Robolectric.buildActivity(ScanActivity::class.java).setup().get()
+        val asked = shadowOf(scan).nextStartedActivityForResult
+        assertTrue(asked.intent.action!!, "PICK_IMAGES" in asked.intent.action!!)
+        val shortcuts = File("src/main/res/xml/shortcuts.xml").readText()
+        Regex("""targetClass="([^"]+)""").findAll(shortcuts).forEach { app.packageManager.getActivityInfo(ComponentName(app, it.groupValues[1]), 0) }
     }
 
     @Test fun aFailedReadKeepsTheLastTotals() = runBlocking {
@@ -198,7 +249,7 @@ class AppTest {
         }
         assertEquals("฿—", view("widget-empty").findViewById<TextView>(R.id.total).text)
         p.readTotals()
-        p.readCloud(object : Cloud {
+        p.readCloud(object : FakeCloud() {
             override suspend fun dca() = listOf("1" to mapOf<String, Any?>("ticker" to "K-US500X-A(A)", "amount" to 5000L, "nextISO" to app.portfolio.today().plusDays(1).toString()))
             override suspend fun sheet() = null to null
         })
@@ -223,6 +274,15 @@ class AppTest {
             s.onActivity { shot(it.window.decorView, 822, 1800, "settings", laidOut = true) }
         }
         assertTrue(FolioActivity.setupSeen(app))
+    }
+
+    @Test fun theSignedInSettings() {
+        val screen = Screen(Access.NONE, emptyList(), emptySet(), 0, false, true, true, "me@example.com", true, true, 540, "VOO ฿5,000 · พรุ่งนี้", "KTC ฿1,234 · อีก 3 วัน", "0.4", null)
+        ActivityScenario.launch(SettingsActivity::class.java).use { s ->
+            s.onActivity { it.setContent { Look { SettingsScreen(screen, object : Actions {}) } } }
+            repeat(5) { Thread.sleep(100); shadowOf(android.os.Looper.getMainLooper()).idle() }
+            s.onActivity { shot(it.window.decorView, 822, 1800, "settings-signed-in", laidOut = true) }
+        }
     }
 
     // The browser helper enables or disables this one on every launch, and Android throws when it is not in the manifest.

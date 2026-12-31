@@ -24,22 +24,36 @@ class Notices(private val context: Context) {
         }
     }
 
+    /** One for each, so that a new one does not push out one not dealt with yet. */
+    fun due(b: Bill, today: LocalDate) {
+        val card = b.kind == Kind.CARD
+        val title = if (card) "บัตร ${b.name} ครบกำหนด${whenLeft(b, today)}" else "${b.name} จะตัดเงิน${whenLeft(b, today)}"
+        val text = listOf(baht(b.amount), shortDate(b.date), b.card).filter { it.isNotBlank() }.joinToString(" · ")
+        post(DUE, "due" to "เตือนบัตรและ Subscription", title, text, if (card) FolioActivity.at(context, "cards") else FolioActivity.at(context, "recur"), "${b.kind}|${b.name}") {
+            private("due", if (card) "บัตรใกล้ครบกำหนด" else "Subscription ใกล้ตัดเงิน")
+        }
+    }
+
+    /** Amounts stay off a locked screen. */
+    private fun NotificationCompat.Builder.private(channel: String, title: String) {
+        setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        setPublicVersion(NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setContentTitle(title).build())
+    }
+
     fun dca(due: List<DcaPlan>, today: LocalDate) {
         if (due.isEmpty()) return
         val title = due.singleOrNull()?.let { "ถึงกำหนด DCA ${it.ticker}" } ?: "ถึงกำหนด DCA ${due.size} แผน"
         val lines = due.joinToString("\n") { "${if (due.size > 1) it.ticker + " " else ""}${baht(it.amount)} · ${whenDue(it, today)}" }
         post(DCA, "dca" to "เตือน DCA", title, lines, FolioActivity.at(context, "dca")) {
-            // Amounts stay off a locked screen.
-            setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            setPublicVersion(NotificationCompat.Builder(context, "dca").setSmallIcon(R.drawable.ic_notification).setContentTitle("ถึงกำหนด DCA").build())
+            private("dca", "ถึงกำหนด DCA")
         }
     }
 
     fun update(name: String) = post(UPDATE, "updates" to "เวอร์ชันใหม่", "Folio มีเวอร์ชันใหม่ $name", "แตะเพื่ออัปเดต", Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
-    private fun post(id: Int, channel: Pair<String, String>, title: String, text: String, open: Intent, more: NotificationCompat.Builder.() -> Unit = {}) {
+    private fun post(id: Int, channel: Pair<String, String>, title: String, text: String, open: Intent, tag: String? = null, more: NotificationCompat.Builder.() -> Unit = {}) {
         manager.createNotificationChannel(NotificationChannel(channel.first, channel.second, NotificationManager.IMPORTANCE_DEFAULT))
-        manager.notify(id, NotificationCompat.Builder(context, channel.first)
+        manager.notify(tag, id, NotificationCompat.Builder(context, channel.first)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(0xFFD95070.toInt())
             .setContentTitle(title).setContentText(text)
@@ -54,10 +68,11 @@ class Notices(private val context: Context) {
         const val BILLS = 1
         const val DCA = 2
         const val UPDATE = 3
+        const val DUE = 4
     }
 }
 
-/** Buttons that do not open the app, and the alarm of the DCA reminder. */
+/** Buttons that do not open the app, and the alarm of the reminders. */
 class TapReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as FolioApp

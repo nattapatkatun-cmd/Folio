@@ -29,7 +29,7 @@ class FolioApp : Application() {
     val portfolio by lazy { Portfolio(this) }
     val updates by lazy { Updates(this) }
     val updateError = MutableStateFlow<String?>(null)
-    /** Why the DCA plans could not be read last time, for the settings screen. */
+    /** Why the reminders could not be read last time, for the settings screen. */
     val cloudError = MutableStateFlow<String?>(null)
     private val one = Mutex()
 
@@ -41,12 +41,15 @@ class FolioApp : Application() {
         if (photos.scan() > 0) Notices(this).bills(photos.waiting().size)
     }
 
-    /** The DCA plans and the widget. False when it should be tried again later. */
+    /** The reminders and the widget. False when it should be tried again later. */
     suspend fun refresh(): Boolean = one.withLock {
         portfolio.arm()   // first, for the rest may fail, and a restart of the phone forgets it
         val read = account == null || attempt("cloud") {
             portfolio.readCloud(FirestoreCloud)
-            if (Notices(this).allowed()) Notices(this).dca(portfolio.due(), portfolio.today())
+            if (Notices(this).allowed()) {
+                Notices(this).dca(portfolio.due(), portfolio.today())
+                portfolio.dueBills().forEach { Notices(this).due(it, portfolio.today()) }
+            }
         }.also { cloudError.value = it }.let { it == null || it == DENIED }   // trying again does not help when denied
         val counted = !PortfolioWidget.placed(this) || attempt("sheet") { check(portfolio.readTotals()) { "no holdings" } } == null
         PortfolioWidget.redraw(this)

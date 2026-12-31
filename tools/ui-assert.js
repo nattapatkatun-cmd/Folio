@@ -1003,6 +1003,36 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     errors.push(...s.errors);
     await s.b.close();
   }
+  // แอปเฟส 5: ยอดบัตรที่แอป Android อ่านไปเตือน
+  {
+    const s = await lib.open(null, '', { fake: true });
+    try {
+      const r = await s.p.evaluate(async () => {
+        const wait = () => new Promise(r => setTimeout(r, 1300)), P = 'users/nattapat/settings/due';
+        const writes = () => window.__fs.log.filter(l => l.path === P).length;
+        for (let i = 0; i < 40 && !(window._billSettingsLoaded && window._billTxLoaded); i++) await new Promise(r => setTimeout(r, 100));
+        localStorage.setItem('folio_bill_cards', 'KTC X');
+        localStorage.setItem('folio_bill_card_profiles', JSON.stringify({ 'KTC X': { preset: 'jcb', stmtDay: 20, dueDay: 5 } }));
+        const tx = (id, date, amount, o) => ({ id, date, type: 'expense', category: 'food', amount, currency: 'THB', fxToThb: 1, payMethod: 'card', card: 'KTC X', ...o });
+        state.transactions = [tx('a', '2026-12-10', 1000), tx('b', '2026-12-25', 200), tx('c', '2027-01-25', 30), tx('d', '2026-12-22', 400, { category: 'cc_payment', payMethod: 'transfer' })];
+        const at = d => JSON.parse(JSON.stringify(billDueList(d)));
+        const out = { list: at('2026-12-31'), later: at('2027-01-06') };
+        state.transactions.push(tx('e', '2027-01-02', 600, { category: 'cc_payment', payMethod: 'transfer' }));
+        out.paid = at('2027-01-03');
+        await wait(); const n = writes();
+        billOnData(); billOnData(); await wait(); out.first = writes() - n; out.doc = window.__fs.docs[P].cards; out.now = at(todayISO());
+        billOnData(); await wait(); out.same = writes() - n;
+        location.hash = '#go=cards'; await new Promise(r => setTimeout(r, 200)); out.tab = billState.tab;
+        return out;
+      });
+      assert.deepEqual(r.list, [{ card: 'KTC X', end: '2026-12-20', due: '2027-01-05', left: 600 }, { card: 'KTC X', end: '2027-01-20', due: '2027-02-05', left: 200 }, { card: 'KTC X', end: '2027-02-20', due: '2027-03-05', left: 30 }]);
+      assert.deepEqual(r.later.map(x => x.due), ['2027-02-05', '2027-03-05']);
+      assert.deepEqual(r.paid.map(x => x.due), ['2027-02-05', '2027-03-05']);
+      assert.ok(r.first <= 1); assert.deepEqual(r.doc, r.now); assert.equal(r.same, r.first, 'ยอดเท่าเดิมต้องไม่เขียนซ้ำ'); assert.equal(r.tab, 'cards');
+      passed++; console.log('PASS แอปเฟส 5: ยอดบัตร 3 รอบสำหรับการเตือน หักที่จ่ายแล้ว และเขียนเฉพาะเมื่อเปลี่ยน');
+    } catch (e) { failed++; console.log('FAIL แอปเฟส 5', e.message.split('\n').slice(0, 12).join(' ')); }
+    errors.push(...s.errors); await s.b.close();
+  }
   // แอปเฟส 1: การ์ดล็อกข้อมูล — ต้องไม่ออกรหัสจนกว่า Firestore จะล็อกจริง และผลตรวจต้องตรงกับที่เซิร์ฟเวอร์ตอบ
   {
     const s = await lib.open(null, '', { fake: true });

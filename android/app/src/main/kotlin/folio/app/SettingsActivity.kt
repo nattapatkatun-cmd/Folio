@@ -58,7 +58,7 @@ import kotlinx.coroutines.withContext
 
 data class Screen(
     val access: Access, val albums: List<AlbumRow>, val picked: Set<String>, val waiting: Int, val canRepeat: Boolean,
-    val notices: Boolean, val configured: Boolean, val email: String?, val remind: Boolean, val minute: Int, val next: String?,
+    val notices: Boolean, val configured: Boolean, val email: String?, val remind: Boolean, val remindBills: Boolean, val minute: Int, val next: String?, val nextBill: String?,
     val version: String, val update: Release?, val busy: Boolean = false, val error: String? = null,
 )
 
@@ -72,6 +72,7 @@ interface Actions {
     fun signIn() {}
     fun signOut() {}
     fun remind(on: Boolean) {}
+    fun remindBills(on: Boolean) {}
     fun chooseTime() {}
     fun update() {}
 }
@@ -108,8 +109,9 @@ class SettingsActivity : ComponentActivity(), Actions {
             val today = app.portfolio.today()
             screen = Screen(
                 access, albums, app.photos.picked().mapTo(HashSet()) { it.id }, app.photos.waiting().size, app.photos.lastSent().isNotEmpty(),
-                Notices(app).allowed(), app.configured, app.account?.email, app.portfolio.remind, app.portfolio.minute,
+                Notices(app).allowed(), app.configured, app.account?.email, app.portfolio.remind, app.portfolio.remindBills, app.portfolio.minute,
                 app.portfolio.plans.firstOrNull()?.let { "${it.ticker} ${baht(it.amount)} · ${whenDue(it, today)}" },
+                app.portfolio.bills.firstOrNull()?.let { "${it.name} ${baht(it.amount)} · ${whenLeft(it, today)}" },
                 app.updates.version, app.updates.known(), busy, error,
             )
         }
@@ -160,6 +162,7 @@ class SettingsActivity : ComponentActivity(), Actions {
     }
 
     override fun remind(on: Boolean) { app.portfolio.remind = on; reload() }
+    override fun remindBills(on: Boolean) { app.portfolio.remindBills = on; reload() }
     override fun chooseTime() {
         val m = app.portfolio.minute
         TimePickerDialog(this, { _, hour, minute -> app.portfolio.minute = hour * 60 + minute; reload() }, m / 60, m % 60, true).show()
@@ -205,7 +208,7 @@ fun SettingsScreen(s: Screen, on: Actions) {
         }
         if (!s.notices) item {
             Part("การแจ้งเตือนปิดอยู่") {
-                Soft("ต้องเปิดก่อน แอปจึงจะบอกได้ว่าเจอบิลหรือถึงกำหนด DCA")
+                Soft("ต้องเปิดก่อน แอปจึงจะบอกได้ว่าเจอบิลหรือใกล้ถึงกำหนดจ่าย")
                 Button({ on.allowNotices() }) { Text("เปิดการแจ้งเตือน") }
             }
         }
@@ -238,18 +241,23 @@ fun SettingsScreen(s: Screen, on: Actions) {
             }
         }
         item {
-            Part("พอร์ตและ DCA") {
-                if (!s.configured) Soft("แอปนี้ถูกสร้างโดยไม่มีไฟล์ตั้งค่า Firebase จึงเตือน DCA และอ่านพอร์ตที่ล็อกไว้ไม่ได้")
+            Part("เตือนก่อนถึงกำหนด และพอร์ต") {
+                if (!s.configured) Soft("แอปนี้ถูกสร้างโดยไม่มีไฟล์ตั้งค่า Firebase จึงเตือนและอ่านพอร์ตที่ล็อกไว้ไม่ได้")
                 else if (s.email == null) {
-                    Soft("เข้าสู่ระบบด้วยบัญชีเดียวกับใน Folio เพื่ออ่านแผน DCA และพอร์ตในวิดเจ็ต")
+                    Soft("เข้าสู่ระบบด้วยบัญชีเดียวกับใน Folio เพื่อเตือนบัตร Subscription และ DCA และแสดงพอร์ตในวิดเจ็ต")
                     Button({ on.signIn() }, enabled = !s.busy) { Text(if (s.busy) "กำลังเข้าสู่ระบบ…" else "เข้าสู่ระบบด้วย Google") }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("เตือนเมื่อถึงกำหนด DCA", Modifier.weight(1f))
                         Switch(s.remind, { on.remind(it) })
                     }
-                    if (s.remind) OutlinedButton({ on.chooseTime() }) { Text("เวลาเตือน %02d:%02d".format(s.minute / 60, s.minute % 60)) }
                     Soft(s.next?.let { "ครั้งถัดไป: $it" } ?: "ยังไม่มีแผน DCA ที่ระบุวันที่")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("เตือนบัตรครบกำหนด (3 วันและ 1 วันก่อน) และ Subscription (1 วันก่อน)", Modifier.weight(1f))
+                        Switch(s.remindBills, { on.remindBills(it) })
+                    }
+                    Soft(s.nextBill?.let { "ถัดไป: $it" } ?: "ยังไม่มีบัตรหรือ Subscription ที่รอจ่าย เปิด Folio หนึ่งครั้งเพื่อส่งยอดบัตรมาที่แอป")
+                    if (s.remind || s.remindBills) OutlinedButton({ on.chooseTime() }) { Text("เวลาเตือน %02d:%02d".format(s.minute / 60, s.minute % 60)) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Soft(s.email, Modifier.weight(1f))
                         TextButton({ on.signOut() }) { Text("ออกจากระบบ") }

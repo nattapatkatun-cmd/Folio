@@ -218,12 +218,14 @@ function billOnData() {
   if (typeof renderBudget === 'function') renderBudget();
   if (!window._billSettingsLoaded && window.FB) billLoadSettings(); // ล้มเหลวรอบก่อน → ลองใหม่เมื่อข้อมูลอัปเดตครั้งถัดไป
   window._billLoaded = true;
+  billDuePush();
   renderAlerts();
   if (typeof initPhase12 === 'function') initPhase12();
   const page = document.getElementById('page-bills');
   if (page && page.classList.contains('active')) billRender();
 }
 window.billOnData = billOnData;
+window.addEventListener('online', billDuePush);
 
 function billShiftMonth(n) { billState.month = billAddMonths(billState.month, billState.view === 'year' ? n * 12 : n); billResetListDate(); billRender(); }
 function billSetView(v) {
@@ -1912,6 +1914,7 @@ function billSyncSettings() {
     rwMode2: localStorage.getItem('folio_bill_rw_mode2') || 'baht', rwMileBaht: billRwMileBaht(),
     statements: billStatements() // เฟส 6b — replace เขียนทับทั้งเอกสาร ต้องส่งทุกคีย์ไปด้วยเสมอ
   }).then(() => { try { localStorage.removeItem('folio_bill_settings_dirty'); } catch (e) {} }).catch(() => {});
+  billDuePush();
 }
 // ─── จัดการหมวดที่เพิ่มเอง ───
 function billOpenCatModal() { billRenderCustomCats(); openModal('billCatModal'); setTimeout(() => { const n = document.getElementById('billCatName'); if (n) n.focus(); }, 80); }
@@ -1978,6 +1981,7 @@ async function billLoadSettings() {
     if (page && page.classList.contains('active')) billRender();
   } catch (e) { console.warn('bill settings load', e); }
   window._billSettingsLoading = false;
+  billDuePush();
 }
 
 // ═══ สำรองข้อมูล ═══
@@ -2134,6 +2138,8 @@ billHandleShareLaunch();
 const FOLIO_LINKS = {
   overview: () => showPage('overview'),
   bills: () => showPage('bills'),
+  cards: () => billAlertGo('bills', 'cards'),
+  recur: () => billAlertGo('bills', 'recur'),
   'bill-add': () => { showPage('bills'); openModal('billAddModal'); },
   dca: async () => {
     showPage('overview');

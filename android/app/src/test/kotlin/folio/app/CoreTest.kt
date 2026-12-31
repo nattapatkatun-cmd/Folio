@@ -37,6 +37,36 @@ class CoreTest {
         assertEquals(1, dueReminders(listOf(plan("voo", day.plusMonths(1))), said, day.plusMonths(1)).first.size)
     }
 
+    @Test fun cardsAreRemindedThreeDaysAndOneDayBefore() {
+        fun days(b: Bill, from: Long = -10): List<Long> {
+            var said = emptyMap<String, Int>()
+            return (from..2L).filter { n -> billReminders(listOf(b), said, day.plusDays(n)).let { said = it.second; it.first.isNotEmpty() } }
+        }
+        assertEquals(listOf(-3L, -1L), days(Bill(Kind.CARD, "KTC", 1.0, day)))
+        assertEquals(listOf(-1L), days(Bill(Kind.SUB, "Netflix", 1.0, day)))
+        assertEquals(listOf(-2L, -1L), days(Bill(Kind.CARD, "KTC", 1.0, day), -2))   // the phone was off
+        assertEquals(listOf(0L), days(Bill(Kind.SUB, "Netflix", 1.0, day), 0))
+        // Paid, and entered again with another amount.
+        val said = billReminders(listOf(Bill(Kind.CARD, "KTC", 1.0, day)), emptyMap(), day.minusDays(3)).second
+        val gone = billReminders(emptyList(), said, day.minusDays(2)).second
+        assertEquals(0, billReminders(listOf(Bill(Kind.CARD, "KTC", 2.0, day)), gone, day.minusDays(2)).first.size)
+        assertEquals(emptyMap<String, Int>(), billReminders(emptyList(), said, day.plusDays(1)).second)
+    }
+
+    @Test fun theNextChargeIsThatOfTheWebApp() {
+        fun next(start: String, today: String, cycle: String = "monthly", more: Map<String, Any?> = emptyMap()) =
+            subBill(mapOf("name" to "N", "amount" to 10L, "active" to true, "cycle" to cycle, "startDate" to start) + more, LocalDate.parse(today))
+        assertEquals("2027-02-28", next("2026-10-31", "2027-02-01")?.date.toString())
+        assertEquals("2027-03-31", next("2026-10-31", "2027-03-01")?.date.toString())   // back to the 31st
+        assertEquals("2027-01-05", next("2027-01-05", "2027-01-05")?.date.toString())
+        assertEquals("2027-06-01", next("2025-06-01", "2026-12-31", "yearly")?.date.toString())
+        assertEquals(359.0, next("2026-10-31", "2027-02-01", more = mapOf("amountThb" to 359L))!!.amount, 0.0)
+        assertNull(next("2026-10-31", "2027-02-01", more = mapOf("active" to false)))
+        assertNull(next("", "2027-02-01"))
+        assertEquals(emptyList<Bill>(), cardBills(mapOf("cards" to listOf(mapOf("card" to "A"), "x", null))))
+        assertEquals(emptyList<Bill>(), cardBills(emptyMap()))
+    }
+
     @Test fun readsThePlanAsTheWebAppSavesIt() {
         assertEquals(DcaPlan("x", "VOO", 5000.0, day), dcaPlan("x", mapOf("ticker" to "VOO", "amount" to 5000L, "nextISO" to "2026-12-31")))
         assertNull(dcaPlan("x", mapOf("ticker" to "VOO", "amount" to 5000L, "nextISO" to "")))

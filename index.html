@@ -265,7 +265,7 @@ function attachFirebaseListeners() {
     state.budgetSavings = docs; renderBudget();
   });
   FB.listen('transactions', docs => {
-    state.transactions = docs;
+    state.transactions = docs; window._billTxLoaded = true;
     if (typeof window.billOnData === 'function') window.billOnData();
   });
   FB.listen('subscriptions', docs => {

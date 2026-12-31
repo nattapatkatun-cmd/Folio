@@ -213,7 +213,9 @@
 - **4 ย้าย API key ไป Worker:**
   - [x] โค้ด: `worker/folio-proxy.js` ตรวจ Firebase ID Token แล้วใส่ key ให้ (`?check`, `?gemini`, `?av`) · แอปใช้ผ่าน `workerFetch` ส่ง token ไป `SET_PROXY` เท่านั้น · ถ้า Worker ไม่พร้อมจะใช้ key ในเครื่อง · เปลี่ยนรุ่น Gemini ต้องแก้ `GEMINI_MODELS` และ deploy Worker ด้วย
   - [ ] เจ้าของ: ใส่ Secret `OWNER_UID`, `GEMINI_KEYS`, `AV_KEYS` → ⚙️ ตรวจ Worker → อ่านบิล 1 ใบ → ลบ key ออกจากทุกเครื่อง
-- [ ] **5** เตือนบัตร/Subscription บนเครื่อง, ทางลัดสแกนสลิป
+- **5 เตือนบัตร/Subscription และทางลัดสแกนสลิป (APK 0.4):**
+  - [x] โค้ด: เว็บเขียนยอดบัตรที่ยังต้องจ่าย 3 รอบลงเอกสารใหม่ `settings/due` (`billDuePush`) · แอปอ่านแล้วเตือนก่อน 3 วันและ 1 วัน · Subscription ก่อน 1 วัน · ทางลัดเปิดตัวเลือกรูปของ Android (`ScanActivity`)
+  - [ ] เจ้าของ: อัปเดต APK, เปิด Folio หนึ่งครั้ง แล้วดู "ถัดไป" ในตั้งค่าแอป · ลองทางลัดสแกนสลิป
 - [ ] **6** Net Worth · **7** Cashflow และเงินสำรองฉุกเฉิน · **8** ลดหย่อนภาษี
 - [ ] **9** (ไม่บังคับ) ร่างรายการจากแจ้งเตือนธนาคาร
 
