@@ -35,8 +35,8 @@
   --gap: 14px;
 }
 *, *::before, *::after { box-sizing: border-box; }
-html { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 15px; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
-body { min-height: 100vh; overflow-x: hidden; max-width: 100vw; }
+html { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 15px; -webkit-font-smoothing: antialiased; overflow-x: hidden; overflow-x: clip; } /* clip: ไม่สร้างกล่องเลื่อน ไม่งั้น position:sticky ไม่ติดจอ */
+body { min-height: 100vh; overflow-x: hidden; overflow-x: clip; max-width: 100vw; }
 
 /* ─── Dark Mode ─── */
 @media (prefers-color-scheme: dark) {
@@ -828,7 +828,9 @@ body:has(.modal-overlay.open) .bill-fab { display: none !important; } /* ซ่�
   .topbar .nav .nav-btn.active { background: var(--accent-dark); color: #fff; }
   #aihCard.aih-sheet-open { bottom: 20px; border-radius: 20px; max-height: 82vh; }
   .bill-md-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
-  .bill-detail-pane { display: block; position: sticky; top: 68px; }
+  .bill-detail-pane { display: block; position: sticky; top: 68px; max-height: calc(100vh - 84px); overflow-y: auto; }
+  .bill-md-grid.no-detail { grid-template-columns: minmax(0, 1fr); }
+  .bill-md-grid.no-detail .bill-detail-pane { display: none; }
   .bill-row.selected { background: var(--accent-light); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--accent); }
 }
 .bd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }

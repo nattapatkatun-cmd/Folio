@@ -351,6 +351,7 @@ const INVEST_TABS = [['trading', 'ซื้อขาย'], ['benchmark', '📈 B
 let _lastInvest = 'trading';
 function navGo(group) { showPage(group === 'invest' ? _lastInvest : group); }
 function showPage(id) {
+  if (typeof aihCloseSheet === 'function') aihCloseSheet(); // ไม่งั้นม่านของแผง AI ค้างทับหน้าใหม่
   if (id === 'budget') { // ลิงก์เก่า: หน้างบประมาณย้ายไปเป็นแท็บ "งบ" ในหน้าบิล
     billState.tab = 'budget';
     try { localStorage.setItem('folio_bill_tab', 'budget'); } catch (e) {}

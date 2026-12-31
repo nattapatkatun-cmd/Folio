@@ -586,6 +586,8 @@ function billRenderList() {
   if (!el) return;
   const q = (document.getElementById('billSearch').value || '').trim().toLowerCase();
   const isYear = billState.view === 'year';
+  const md = el.closest('.bill-md-grid');
+  if (md) md.classList.remove('no-detail');
   // ตัวเลื่อนวัน/สัปดาห์ แสดงเฉพาะเมื่อไม่ใช่โหมดเดือน (โหมดเดือนใช้ตัวเลือกเดือนบนหัวหน้า) — ตัวสลับโหมดย้ายเข้าแผ่นกรอง
   document.getElementById('billRangeBar').style.display = isYear || billState.listMode === 'month' ? 'none' : 'block';
   document.getElementById('billModeRow').style.display = isYear ? 'none' : '';
@@ -594,7 +596,7 @@ function billRenderList() {
   billRenderFilterControls();
   const filtered = !!(billState.catFilter || billState.payFilter || billState.filter !== 'all');
   // มุมมองปีที่ไม่ได้ค้นหา/กรอง → ตารางสรุปรายเดือน (แตะเพื่อเข้าไปดูเดือนนั้น) แทนรายการยาวทั้งปี
-  if (isYear && !q && !filtered) { sumEl.style.display = 'none'; billRenderYearTable(el); return; }
+  if (isYear && !q && !filtered) { sumEl.style.display = 'none'; if (md) md.classList.add('no-detail'); billRenderYearTable(el); return; } // ตารางปีไม่มีรายการให้เลือก → ใช้เต็มความกว้าง
   const y = billPeriod().slice(0, 4);
   const range = isYear ? { from: y + '-01-01', to: y + '-12-31', label: billPeriodLabel(y) } : billListRange();
   const matchQ = t => {
