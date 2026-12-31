@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Folio</string>
+    <string name="settings">ตั้งค่าแอป</string>
+    <string name="add_bill">เพิ่มบิล</string>
+    <string name="widget_name">พอร์ต Folio</string>
+    <string name="widget_about">มูลค่าพอร์ต กำไร/ขาดทุน และ DCA ครั้งถัดไป</string>
+    <string name="asset_statements" translatable="false">
+        [{ \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+           \"target\": { \"namespace\": \"web\", \"site\": \"https://nattapatkatun-cmd.github.io\" } }]
+    </string>
+    <!-- The same as share_target in /manifest.json, with the full address. AppTest compares them. -->
+    <string name="share_target" translatable="false">
+        { \"action\": \"https://nattapatkatun-cmd.github.io/Folio/share-target\", \"method\": \"POST\", \"enctype\": \"multipart/form-data\",
+          \"params\": { \"title\": \"title\", \"text\": \"text\", \"url\": \"url\", \"files\": [{ \"name\": \"files\", \"accept\": [\"image/*\"] }] } }
+    </string>
+    <color name="web_background">#FCE8EE</color>
+</resources>

@@ -2070,3 +2070,24 @@ try {
   if (localStorage.getItem('folio_bill_view') === 'year') billState.view = 'year';
 } catch (e) {}
 billHandleShareLaunch();
+
+// ═══ ลิงก์จากแอป Android (วิดเจ็ต/แจ้งเตือน/ทางลัด): /Folio/#go=<หน้า> — ชื่อหน้าต้องตรงกับ android/ ═══
+const FOLIO_LINKS = {
+  overview: () => showPage('overview'),
+  bills: () => showPage('bills'),
+  'bill-add': () => { showPage('bills'); openModal('billAddModal'); },
+  dca: async () => {
+    showPage('overview');
+    // แผน DCA มาจาก Firestore ทีหลัง — รอให้รายการขึ้นก่อน ไม่งั้นตำแหน่งที่เลื่อนไปจะคลาด
+    for (let i = 0; i < 40 && !state.dcaSchedules.length; i++) await new Promise(r => setTimeout(r, 150));
+    document.getElementById('dcaPlanList').scrollIntoView({ block: 'center' });
+  }
+};
+function folioOpenLink() {
+  const m = location.hash.match(/^#go=([\w-]+)$/);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search); // รีเฟรชแล้วไม่เด้งกลับมาหน้านี้อีก
+  if (Object.hasOwn(FOLIO_LINKS, m[1])) FOLIO_LINKS[m[1]]();
+}
+window.addEventListener('hashchange', folioOpenLink); // แอปเปิดค้างอยู่แล้ว
+folioOpenLink();

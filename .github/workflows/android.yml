@@ -1,0 +1,77 @@
+name: android
+
+# Tests the Android app. On main it also publishes it as a GitHub release, which the installed app
+# finds and offers as an update, but only when versionCode in android/app/build.gradle.kts is new.
+# Needs two repository secrets (android/README.md).
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml', 'manifest.json', 'js/bill.js', 'js/portfolio.js']
+  workflow_dispatch:
+
+concurrency: android-${{ github.ref }}
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Is there something to release?
+        id: v
+        if: github.ref == 'refs/heads/main'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          SERVICES: ${{ secrets.GOOGLE_SERVICES_B64 }}
+        run: |
+          code=$(grep -oP 'versionCode = \K\d+' android/app/build.gradle.kts)
+          name=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          echo "tag=app-v$code" >> "$GITHUB_OUTPUT"; echo "name=$name" >> "$GITHUB_OUTPUT"
+          if [ -z "$KEYSTORE" ] || [ -z "$SERVICES" ]; then
+            echo "::warning::The secrets ANDROID_KEYSTORE_B64 and GOOGLE_SERVICES_B64 are not set, so nothing is released (android/README.md)."
+          elif git ls-remote --exit-code origin "refs/tags/app-v$code" > /dev/null; then
+            echo "app-v$code is already released."
+          else
+            echo "go=yes" >> "$GITHUB_OUTPUT"
+            mkdir -p ~/.android
+            printf %s "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+            printf %s "$SERVICES" | base64 -d > android/app/google-services.json
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      # Maven Central sometimes refuses GitHub's machines for a while.
+      - name: Test and build
+        working-directory: android
+        run: |
+          set -o pipefail
+          for wait in 60 120 0; do
+            ./gradlew :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee build.log && exit 0
+            grep -q 'status code 429' build.log && [ "$wait" -gt 0 ] || exit 1
+            sleep "$wait"
+          done
+
+      # An app signed with any other key could not be installed over the one on the phone, and
+      # assetlinks.json would not match. The same key as Kindee's.
+      - name: Check the signing key
+        if: steps.v.outputs.go
+        run: |
+          signer=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk)
+          echo "$signer" | grep -q 65ec106b8c348d0ea9b8162a692bc19f9e1176c0350beeb53554f76b1561b594
+
+      - name: Publish
+        if: steps.v.outputs.go
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+          NAME: ${{ steps.v.outputs.name }}
+        run: |
+          mv android/app/build/outputs/apk/debug/app-debug.apk folio.apk
+          gh release create "$TAG" folio.apk --target "$GITHUB_SHA" --title "$NAME" --latest --generate-notes

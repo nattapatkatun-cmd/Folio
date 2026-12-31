@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Settings" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:colorAccent">#F28BA4</item>
+    </style>
+    <color name="page">#1C1416</color>
+    <color name="widget_back">#241A1D</color>
+    <color name="widget_text">#F6E9ED</color>
+    <color name="widget_soft">#BBA5AC</color>
+    <color name="widget_chip">#3B282E</color>
+    <color name="widget_accent">#FFA9BD</color>
+    <color name="widget_gain">#6FD69F</color>
+    <color name="widget_loss">#FF8A80</color>
+</resources>

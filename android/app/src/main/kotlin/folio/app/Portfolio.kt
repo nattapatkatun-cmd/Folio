@@ -1,0 +1,109 @@
+package folio.app
+
+import android.app.AlarmManager
+import android.content.Context
+import androidx.core.content.edit
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/** The user's Folio documents, always from the server: an old copy would remind of what is already bought. */
+interface Cloud {
+    suspend fun dca(): List<Pair<String, Map<String, Any?>>>
+    suspend fun sheetUrl(): String?
+}
+
+object FirestoreCloud : Cloud {
+    // The web app keeps everything under this name, not under the account's id (UID in index.html).
+    private fun path(name: String) = FirebaseFirestore.getInstance().collection("users/nattapat/$name")
+    override suspend fun dca() = path("dca").get(Source.SERVER).await().documents.map { it.id to it.data.orEmpty() }
+    override suspend fun sheetUrl() = path("settings").document("urls").get(Source.SERVER).await().getString("PORTFOLIO_SHEET_URL")
+}
+
+/** What the widget shows and the DCA reminder needs. */
+class Portfolio(private val context: Context, private val zone: ZoneId = ZoneId.systemDefault(), private val fetch: suspend (String) -> String = ::download) {
+    private val prefs = context.getSharedPreferences("portfolio", Context.MODE_PRIVATE)
+
+    var hidden: Boolean
+        get() = prefs.getBoolean("hidden", false)
+        set(v) = prefs.edit { putBoolean("hidden", v) }
+    var remind: Boolean
+        get() = prefs.getBoolean("remind", true)
+        set(v) { prefs.edit { putBoolean("remind", v) }; arm() }
+    /** Minutes after midnight. */
+    var minute: Int
+        get() = prefs.getInt("minute", 9 * 60)
+        set(v) { prefs.edit { putInt("minute", v) }; arm() }
+
+    val totals get() = Totals.parse(prefs.getString("totals", null))
+    val plans: List<DcaPlan> get() = JSONObject(prefs.getString("plans", null) ?: "{}").let { o ->
+        o.keys().asSequence().mapNotNull { id -> o.getJSONObject(id).let { p -> dcaPlan(id, mapOf("ticker" to p.optString("ticker"), "amount" to p.opt("amount"), "nextISO" to p.optString("nextISO"))) } }.sortedBy { it.next }.toList()
+    }
+
+    /** For another account. */
+    fun forget() = prefs.edit { remove("plans"); remove("said"); remove("url") }
+
+    suspend fun readTotals(now: Long = System.currentTimeMillis()): Boolean {
+        val text = fetch(prefs.getString("url", null) ?: SHEET)
+        val totals = Totals.ofSheet(text, now) ?: return false
+        prefs.edit { putString("totals", totals.toText()) }
+        return true
+    }
+
+    suspend fun readCloud(cloud: Cloud) {
+        // Checked, because it decides where this app connects to.
+        val url = cloud.sheetUrl()?.trim()?.takeIf { it.startsWith("https://script.google.com/") }
+        val plans = JSONObject()
+        cloud.dca().forEach { (id, doc) -> dcaPlan(id, doc)?.let { plans.put(id, JSONObject().put("ticker", it.ticker).put("amount", it.amount).put("nextISO", it.next.toString())) } }
+        prefs.edit { putString("url", url); putString("plans", plans.toString()) }
+    }
+
+    /** What to remind of now; it counts as said. Call after readCloud. */
+    fun due(now: Long = System.currentTimeMillis()): List<DcaPlan> {
+        val time = Instant.ofEpochMilli(now).atZone(zone)
+        if (!remind || time.hour * 60 + time.minute < minute) return emptyList()
+        val before = JSONObject(prefs.getString("said", null) ?: "{}").let { o -> o.keys().asSequence().associateWith { o.getInt(it) } }
+        val (due, said) = dueReminders(plans, before, time.toLocalDate())
+        prefs.edit { putString("said", JSONObject(said).toString()) }
+        return due
+    }
+
+    /** Inexact on purpose: minutes do not matter here, and exact alarms need one more permission. */
+    fun arm(now: Long = System.currentTimeMillis()) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val tap = TapReceiver.tap(context, TapReceiver.REMIND)
+        if (!remind) return alarms.cancel(tap)
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextAlarm(now, minute, zone), tap)
+    }
+
+    fun today(): LocalDate = LocalDate.now(zone)
+
+    companion object {
+        /** PORTFOLIO_SHEET_DEFAULT in js/portfolio.js, until settings/urls says otherwise. */
+        const val SHEET = "https://script.google.com/macros/s/AKfycbxKHbm-Ge9XTk5CRKstK1UEMhamsXpvWCAJCcEcnYqyLqEoXWgGXzg0ubzEJpZeIxo/exec"
+
+        fun nextAlarm(now: Long, minute: Int, zone: ZoneId): Long {
+            val day = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+            return listOf(day, day.plusDays(1)).map { it.atStartOfDay(zone).plusMinutes(minute.toLong()).toInstant().toEpochMilli() }.first { it > now }
+        }
+    }
+}
+
+private suspend fun download(url: String): String = withContext(Dispatchers.IO) {
+    (URL(url).openConnection() as HttpURLConnection).run {
+        connectTimeout = 15_000
+        readTimeout = 30_000   // Apps Script is slow to start
+        try {
+            check(responseCode == 200) { "HTTP $responseCode" }
+            inputStream.bufferedReader().readText()
+        } finally { disconnect() }
+    }
+}
