@@ -93,6 +93,15 @@ function billAlerts() {
     out.push({ key: 'sub:' + (s.id || s.name) + ':' + next, level: 'warn', sort: days + 0.5, go: ['bills', 'recur'],
       text: `🔁 ${s.name} จะตัด ${billFmt0(s.amountThb || s.amount)} ${days === 0 ? 'วันนี้' : 'อีก ' + days + ' วัน'}${s.card ? ' · ' + s.card : ''}` });
   }); } catch (e) {}
+  // 4) DCA ถึงรอบหรือเลยกำหนด — รวมทุกแผนเป็นเรื่องเดียว ไม่ให้ดันเรื่องอื่นตกแถบ
+  try {
+    const due = (state.dcaSchedules || []).map(d => ({ d, days: dcaDueDays(d) })).filter(x => x.days !== null && x.days >= 0);
+    if (due.length) {
+      const late = Math.max(...due.map(x => x.days)), names = due.map(x => x.d.ticker);
+      out.push({ key: 'dca:' + due.map(x => (x.d.id || x.d.ticker) + '@' + x.d.nextISO).join(','), level: 'warn', sort: 0, go: ['overview', 'dca'],
+        text: `💰 DCA ${late === 0 ? 'ถึงรอบวันนี้' : 'เลยกำหนด ' + late + ' วัน'} · ${names.slice(0, 2).join(', ')}${names.length > 2 ? ' และอีก ' + (names.length - 2) + ' แผน' : ''} · ${billFmt0(due.reduce((a, x) => a + (Number(x.d.amount) || 0), 0))}` });
+    }
+  } catch (e) {}
   const hid = billAlertsDismissed();
   return out.filter(a => hid[a.key] !== today).sort((a, b) => (a.level === b.level ? 0 : a.level === 'danger' ? -1 : 1) || a.sort - b.sort);
 }
@@ -108,8 +117,23 @@ function billAlertDismiss(key, ev) {
 function billAlertGo(page, tab) {
   if (page === 'bills') { billState.tab = tab; try { localStorage.setItem('folio_bill_tab', tab); } catch (e) {} }
   showPage(page);
+  if (tab === 'dca') document.getElementById('dcaPlanCard').scrollIntoView({ block: 'center' });
+}
+// การ์ดกระแสเงินสดเดือนนี้บนหน้าภาพรวม — ตัวเลขชุดเดียวกับหัวหน้าบิลและแท็บงบ
+function renderOvCash() {
+  const el = document.getElementById('ovCash');
+  if (!el) return;
+  const t = billMonthTotals(todayISO().slice(0, 7));
+  const plan = (state.budgetExpenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const pct = plan > 0 ? Math.round(t.consumption / plan * 100) : null;
+  const col = pct === null || pct < ALERT_BUDGET_PCT ? 'var(--accent)' : pct <= 100 ? 'var(--amber)' : 'var(--red)';
+  el.innerHTML = `<div class="ovc-h"><span>🧾 เงินเหลือเดือนนี้</span><i>ดูบิล ›</i></div>
+    <div class="ovc-big ${t.surplus < 0 ? 'neg' : ''}">${t.surplus < 0 ? '−' : ''}${billFmt0(Math.abs(t.surplus))}</div>
+    <div class="ovc-row"><div><span>รายรับ</span><b>${billFmt0(t.income)}</b></div><div><span>รายจ่าย</span><b>${billFmt0(t.consumption)}</b></div></div>
+    ${pct === null ? '<div class="ovc-n">ยังไม่ได้ตั้งงบเดือนนี้</div>' : `<div class="bar-track"><div class="bar-fill" style="width:${Math.max(0, Math.min(100, pct))}%;background:${col};"></div></div><div class="ovc-n">ใช้ไป ${pct}% ของงบ ${billFmt0(plan)}</div>`}`;
 }
 function renderAlerts() {
+  renderOvCash();
   const el = document.getElementById('alertBar');
   if (!el || typeof billAlerts !== 'function') return;
   const list = billAlerts();

@@ -76,11 +76,14 @@ async function sgLoadMacro() {
       '<span>⚠️ โหลดข้อมูลตลาดไม่ได้ (' + esc(d.error || 'Worker ยังไม่ได้อัปเดต') + ')</span>' +
       '<button class="sg-btn" style="white-space:nowrap;flex-shrink:0;" onclick="sgLoadMacro()">ลองใหม่</button></div>';
     if (st) st.textContent = '';
+    sgSum('ovMacroSum', '⚠️ โหลดไม่ได้');
     return;
   }
   const byKey = {}; d.items.forEach(it => { byKey[it.key] = it; });
   window._sgMacro = byKey;
   g.innerHTML = SG_MACRO_ORDER.map(k => sgMacroCard(k, byKey[k] || { error: 'no data' })).join('');
+  sgSum('ovMacroSum', [['S&P', 'SPX'], ['SET', 'SET'], ['ทอง', 'GOLD']].filter(([, k]) => byKey[k] && byKey[k].price != null && byKey[k].prev)
+    .map(([n, k]) => n + ' ' + sgPct((byKey[k].price / byKey[k].prev - 1) * 100, 1)).join(' · '));
   if (st) st.textContent = 'อัปเดต ' + new Date((d.fetchedAt || Date.now() / 1000) * 1000).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น. · Yahoo Finance (อาจช้า ~15 นาที)';
 }
 
@@ -185,6 +188,8 @@ async function sgLoadCalendar() {
 
 function sgRenderCalendar(ev, note, nextCb) {
   const box = document.getElementById('sgCalList'); if (!box) return;
+  const nx1 = ev.find(e => e._t >= Date.now() && e.impact === 'High') || ev.find(e => e._t >= Date.now());
+  sgSum('ovCalSum', nx1 ? new Date(nx1._t).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + nx1.title : 'ไม่มีเรื่องสำคัญใน 8 วัน');
   if (!ev.length) {
     let nx = '';
     if (nextCb && nextCb.length) {
@@ -497,7 +502,7 @@ function sgBuildDivEvents(list) {
 function sgDcaBadge(d) {
   const s = sgFindSummaryFor(d.ticker); if (!s || !s.buy) return '';
   const why = [s.rsiWLow ? 'RSI รายสัปดาห์ ' + s.rsiW.toFixed(0) : '', s.below ? 'ต่ำกว่า EMA200 ' + s.vsEma200.toFixed(1) + '%' : ''].filter(Boolean).join(' · ');
-  return '<span title="' + esc(why) + ' — ดูรายละเอียดหน้า 📡 สัญญาณ" onclick="event.stopPropagation();showPage(\'signals\')" style="cursor:pointer;font-size:9px;background:var(--green);color:#fff;border-radius:4px;padding:1px 6px;font-weight:700;">📡 เดือนนี้ซื้อเพิ่ม</span>';
+  return '<span title="' + esc(why) + ' — ดูรายละเอียดหน้า 📡 สัญญาณ" onclick="event.stopPropagation();showPage(\'signals\')" style="cursor:pointer;font-size:9px;background:#15803D;color:#fff;border-radius:4px;padding:1px 6px;font-weight:700;">📡 เดือนนี้ซื้อเพิ่ม</span>';
 }
 function sgDcaPlansFor(a) {
   const keys = [sgNorm(a.label), sgNorm(a.fundName), sgNorm(a.sym), sgNorm((a.sym || '').replace(/\.BK$|-USD$/, ''))].filter(Boolean);
@@ -838,6 +843,9 @@ function sgOpenFundSignals(key) {
   if (a && !_sgLoading && (!s || s.status === 'error')) sgLoadAsset(a).then(() => { sgRenderList(); sgRenderHeldFunds(); });
 }
 
+// สรุปสั้นที่หัวข้อพับได้ในหน้าภาพรวม
+function sgSum(id, text) { const el = document.getElementById(id); if (el) el.textContent = text; }
+
 function sgRenderHeldFunds() {
   const wrap = document.getElementById('sgFundWrap'), g = document.getElementById('sgFundGrid');
   if (!wrap || !g) return;
@@ -848,6 +856,8 @@ function sgRenderHeldFunds() {
   const chips = document.getElementById('sgFundRanges');
   if (chips) chips.innerHTML = SG_FUND_RANGES.map(r => '<button class="sg-rng' + (r[0] === rng[0] ? ' on' : '') + '" onclick="sgSetFundRange(\'' + r[0] + '\')">' + r[0] + '</button>').join('');
   g.innerHTML = list.map(a => sgFundCard(a, rng)).join('');
+  const d1 = list.map(a => sgFundSeriesFor(a.key)).filter(S => S && S.c.length > 1).map(S => S.c[S.c.length - 1] - S.c[S.c.length - 2]);
+  sgSum('ovFundSum', list.length + ' กอง' + (d1.length ? ' · วันล่าสุด ▲' + d1.filter(x => x > 0).length + ' ▼' + d1.filter(x => x < 0).length : ''));
   // หน้า 📡 สัญญาณกำลังโหลดทั้งชุดอยู่ → รอให้จบก่อน ไม่ยิงซ้ำ
   const sheetTried = sgFundSeriesCache().sheetTried;
   if (_sgFundAuto && !_sgFundLoading && list.some(a => !sgFundSeriesFor(a.key) && (!sheetTried || (!_sgLoading && !_sgAllPending && !window._sgData[a.key])))) setTimeout(sgLoadHeldFunds, 0);

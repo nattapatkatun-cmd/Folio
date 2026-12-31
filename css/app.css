@@ -49,7 +49,10 @@ body { min-height: 100vh; overflow-x: hidden; overflow-x: clip; max-width: 100vw
     --green-bg: #0D2E1A; --red-bg: #2E0D16;
     --blue-bg: #0D1A2E; --amber-bg: #2E1F0D;
     --purple-bg: #1F0D2E; --orange-bg: #2E1A0D;
+    --green: #4ADE80; --red: #FB7185; --amber: #FBBF24; --blue: #7FB0FF; --purple: #B794F6; --orange: #FB923C;
   }
+  /* ตัวหนังสือสีชมพูเข้มบนพื้นชมพูจาง อ่านไม่ออกในโหมดมืด */
+  .aih-chip, .bd-pill, .bill-cat-tile.on, .bill-pay-chip.on, [style*="color:var(--accent-dark)"] { color: #F7A8BB !important; }
   .topbar { box-shadow: 0 1px 0 var(--border), 0 2px 10px rgba(0,0,0,0.35); }
 }
 
@@ -73,27 +76,29 @@ body { min-height: 100vh; overflow-x: hidden; overflow-x: clip; max-width: 100vw
 /* ─── Action Dropdown ─── */
 .action-menu-wrap { position: relative; }
 .action-menu-btn {
-  font-family: var(--font); font-size: 11.5px; font-weight: 500;
-  background: var(--bg); color: var(--text2);
-  border: 0.5px solid var(--border2); border-radius: 8px;
-  padding: 5px 10px; cursor: pointer; transition: background 0.15s;
-  display: flex; align-items: center; gap: 4px;
+  font-family: var(--font); font-size: 18px; font-weight: 700; line-height: 1;
+  background: var(--bg); color: var(--text2); border: 0.5px solid var(--border2); border-radius: 50%;
+  width: 34px; height: 34px; cursor: pointer; transition: background 0.15s; position: relative;
 }
+.action-menu-btn::after { content: ''; position: absolute; inset: -5px; } /* พื้นที่แตะ 44px */
 .action-menu-btn:hover { background: var(--bg2); }
 .action-dropdown {
   position: absolute; right: 0; top: calc(100% + 6px);
   background: var(--surface); border: 0.5px solid var(--border);
   border-radius: 12px; box-shadow: var(--shadow-md);
-  min-width: 170px; z-index: 200; overflow: hidden;
+  min-width: 210px; z-index: 200; overflow: hidden;
   display: none;
 }
 .action-dropdown.open { display: block; }
 .action-dropdown button {
-  width: 100%; padding: 10px 14px; background: none; border: none;
+  width: 100%; min-height: 44px; padding: 10px 14px; background: none; border: none;
   font-family: var(--font); font-size: 12.5px; color: var(--text2);
   text-align: left; cursor: pointer; transition: background 0.1s;
 }
 .action-dropdown button:hover { background: var(--bg); color: var(--text); }
+.action-dropdown .dd-me { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 0.5px solid var(--border); }
+.action-dropdown .dd-me .avatar { cursor: default; flex: none; }
+.action-dropdown .dd-out { border-top: 0.5px solid var(--border); color: var(--red); }
 .action-dropdown .dd-divider { height: 0.5px; background: var(--border); margin: 4px 0; }
 .action-dropdown .dd-label {
   font-size: 9.5px; font-weight: 600; color: var(--text3);
@@ -172,7 +177,7 @@ body { min-height: 100vh; overflow-x: hidden; overflow-x: clip; max-width: 100vw
 .card-title .action:hover { opacity: 0.7; }
 
 /* ─── Hero Grid ─── */
-.hero-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--gap); margin-bottom: var(--gap); }
+.hero-grid { min-width: 0; }
 .hero-label { font-size: 10.5px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px; }
 .hero-val { font-size: 38px; font-weight: 400; font-family: var(--font-serif); color: var(--text); line-height: 1; letter-spacing: -1px; }
 .hero-sub { font-size: 12.5px; margin-top: 6px; color: var(--text3); display: flex; align-items: center; gap: 8px; }
@@ -417,20 +422,16 @@ body { min-height: 100vh; overflow-x: hidden; overflow-x: clip; max-width: 100vw
 /* ─── Responsive ─── */
 /* ── Desktop ≥1024px ── */
 @media (min-width: 1024px) {
-  .hero-grid { grid-template-columns: 1.4fr 1fr; }
   .metric-row { grid-template-columns: repeat(4, 1fr); }
 }
 /* ── Fold 8 Unfolded & Tablet 640–1023px ── */
 @media (min-width: 640px) and (max-width: 1023px) {
-  .hero-grid { grid-template-columns: 1.15fr 1fr; }
   .metric-row { grid-template-columns: repeat(3, 1fr); }
   .page { padding: 16px 18px 36px; }
   .topbar { padding: 0 16px; gap: 8px; }
-  .date-badge { display: none; }
 }
 /* ── Mobile / Fold Cover / Bar-type ≤639px ── */
 @media (max-width: 639px) {
-  .hero-grid { grid-template-columns: 1fr; }
   .mid-grid { grid-template-columns: 1fr; }
   .ai-cards { grid-template-columns: 1fr; }
   .metric-row { grid-template-columns: 1fr 1fr; }
@@ -438,7 +439,6 @@ body { min-height: 100vh; overflow-x: hidden; overflow-x: clip; max-width: 100vw
   .budget-grid { grid-template-columns: 1fr; }
   .page { padding: 14px 14px 32px; }
   .topbar { padding: 0 12px; gap: 6px; }
-  .date-badge { display: none; }
   .topbar-right { gap: 5px; }
   .nav-btn { padding: 5px 8px; font-size: 11.5px; }
   .key-grid { grid-template-columns: 1fr; }
@@ -479,7 +479,6 @@ body { min-height: 100vh; overflow-x: hidden; overflow-x: clip; max-width: 100vw
 /* ── Foldable cover / wide bar 560–639px ── */
 @media (min-width: 560px) and (max-width: 639px) {
   .topbar { padding: 0 20px; }
-  .hero-grid { grid-template-columns: 1fr 1fr; }
   .mid-grid { grid-template-columns: 1fr 1fr; }
   .metric-row { grid-template-columns: 1fr 1fr 1fr; }
   .trade-grid { grid-template-columns: 1fr 1fr; }
@@ -701,7 +700,7 @@ body:has(.modal-overlay.open) .bill-fab { display: none !important; } /* ซ่�
 .sg-b-high { background: var(--red-bg); color: var(--red); }
 .sg-b-mid { background: var(--amber-bg); color: var(--amber); }
 .sg-b-div { background: var(--purple-bg); color: var(--purple); }
-.sg-b-buy { background: var(--green); color: #fff; }
+.sg-b-buy { background: #15803D; color: #fff; }
 .sg-b-hot { background: var(--orange-bg); color: var(--orange); }
 .sg-sect { font-size: 11px; font-weight: 600; color: var(--text2); margin: 12px 0 6px; }
 .sg-alist { display: flex; flex-direction: column; gap: 6px; }
@@ -814,7 +813,9 @@ body:has(.modal-overlay.open) .bill-fab { display: none !important; } /* ซ่�
 .aih-backdrop { display: none; position: fixed; inset: 0; z-index: 240; background: rgba(20, 12, 16, 0.45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
 .aih-backdrop.open { display: block; }
 #aihCloseBtn { display: none; }
+#aihCard { display: none; } /* เปิดเป็นแผงจากปุ่ม ✨ AI หรือปุ่มถาม AI ในหน้าอื่นเท่านั้น */
 #aihCard.aih-sheet-open {
+  display: block;
   position: fixed; left: 50%; bottom: 0; transform: translateX(-50%);
   width: min(560px, 100vw); max-height: 86vh; overflow-y: auto; z-index: 250;
   margin: 0 !important; border-radius: 22px 22px 0 0;
@@ -843,3 +844,64 @@ body:has(.modal-overlay.open) .bill-fab { display: none !important; } /* ซ่�
 .bd-row span:last-child { color: var(--text); font-weight: 500; text-align: right; word-break: break-word; }
 .bd-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .bd-actions button { min-height: 44px; font-size: 12px; }
+
+/* ─── หน้าภาพรวม: คอลัมน์เดียวบนมือถือ, Bento 2 คอลัมน์ตั้งแต่ 640px ─── */
+#page-overview { font-variant-numeric: tabular-nums; }
+#page-overview .page-header { margin-bottom: 14px; }
+.ov-grid { display: flex; flex-direction: column; gap: var(--gap); margin-bottom: var(--gap); }
+.ov-grid > .alert-bar { margin-bottom: 0; }
+.ov-left, .ov-right { display: contents; }
+.ov-left > *, .ov-right > * { min-width: 0; }
+/* ลำดับบนมือถือ: เรื่องด่วน → ยอดรวม → เงินเดือนนี้ → พอร์ต → ตลาด */
+.ov-cash { order: 1; } .ov-p11 { order: 2; } .ov-hold { order: 3; } .ov-dca { order: 4; } .ov-p10 { order: 5; } .ov-mkt { order: 6; } .ov-cal { order: 7; } .ov-fund { order: 8; }
+@media (min-width: 640px) {
+  .ov-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 var(--gap); }
+  .ov-left, .ov-right { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+  .ov-left { grid-column: 1; grid-row: 1 / span 2; }
+  .ov-right { grid-column: 2; grid-row: 2; }
+  .ov-left > *, .ov-right > * { order: 0; }
+  .ov-grid > .alert-bar { grid-column: 2; grid-row: 1; margin-bottom: var(--gap); }
+  .ov-right .sg-macro-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.hero-pl { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 10px; }
+.hero-pl .hero-sub { margin-top: 0; }
+#unrealizedPL { font-family: var(--font); font-size: 13.5px; font-weight: 600; letter-spacing: 0; line-height: 1.3; padding: 4px 10px; border-radius: 99px; background: var(--bg2); color: var(--text2); }
+#unrealizedPL.pos { background: var(--green-bg); color: var(--green); }
+#unrealizedPL.neg { background: var(--red-bg); color: var(--red); }
+#todayChange { font-size: 11px; }
+.hero-more { margin-top: 10px; border-top: 0.5px solid var(--border); }
+.hero-rows { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; font-size: 12px; }
+.hero-rows > div { display: flex; justify-content: space-between; gap: 10px; }
+.hero-rows span { color: var(--text3); flex-shrink: 0; }
+.hero-rows strong { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+/* หัวข้อพับได้: ชื่อซ้าย สรุปสั้นขวา */
+.ov-fold > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none; user-select: none; font-size: 12px; font-weight: 500; color: var(--text); }
+.ov-fold > summary::-webkit-details-marker { display: none; }
+.ov-fold > summary::after { content: '▾'; color: var(--text3); font-size: 11px; flex: none; transition: transform 0.15s; }
+.ov-fold[open] > summary::after { transform: rotate(180deg); }
+.ov-fold-t { flex: none; }
+.ov-sum { flex: 1; min-width: 0; text-align: right; font-size: 11.5px; font-weight: 400; color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hero-more .ov-sum { font-weight: 600; color: var(--accent); }
+.ov-mkt, .ov-cal, .ov-fund { padding-top: 6px; padding-bottom: 6px; }
+.ov-mkt .ov-fold[open], .ov-cal .ov-fold[open], .ov-fund .ov-fold[open] { padding-bottom: 12px; }
+.ov-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ov-row .action { font-family: var(--font); font-size: 11px; color: var(--accent); background: none; border: none; min-height: 44px; cursor: pointer; white-space: nowrap; }
+.ov-cash { display: block; width: 100%; text-align: left; font-family: var(--font); color: var(--text); cursor: pointer; }
+.ovc-h { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 500; }
+.ovc-h i { font-style: normal; font-weight: 400; color: var(--accent); }
+.ovc-big { font-size: 24px; font-weight: 600; letter-spacing: -0.4px; margin: 6px 0 10px; }
+.ovc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.ovc-row span { display: block; font-size: 11px; color: var(--text3); }
+.ovc-row b { font-size: 14px; font-weight: 600; }
+.ovc-n { font-size: 11px; color: var(--text3); margin-top: 6px; }
+@media (max-width: 1023px) {
+  #page-overview .card-title .action, #p10Card button, #page-overview .sg-rng, #aihCard button, #aihBudget { min-height: 44px; }
+  #page-overview .card-title .action, #aihCloseBtn { min-width: 44px; }
+}
+#page-overview .card-title .action { margin: -14px 0; }
+#holdingsList .holding button, #dcaPlanList .holding button { min-width: 44px; min-height: 36px; }
+#holdingsList .holding > div:last-child, #dcaPlanList .holding > div:last-child { gap: 0 !important; margin: -4px -8px -4px 0 !important; }
+#dcaPlanList .holding > div:last-child { margin: 0 !important; }
+#sgFundRanges { flex: 1; } #page-overview .sg-rng { flex: 1; min-width: 0; padding-left: 0; padding-right: 0; }
+#page-overview .sg-howto summary { min-height: 44px; }
+@media (min-width: 640px) and (max-width: 1023px) { .topbar .nav { padding: 2px; } .topbar .nav .nav-btn { min-height: 44px; } }

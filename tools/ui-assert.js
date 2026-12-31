@@ -1271,6 +1271,46 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     } catch (e) { failed++; console.log('FAIL จอกาง ' + width, (e.stack || e.message).split('\n').slice(0, 6).join(' ')); }
     errors.push(...s.errors); await s.b.close();
   }));
+  // ───────── หน้าภาพรวมใหม่: คอลัมน์เดียวบนมือถือ, Bento 2 คอลัมน์เมื่อกางจอ ─────────
+  await Promise.all([[360, 800], [393, 852], [680, 760]].map(async ([width, height]) => {
+    const s = await lib.open({ width, height }), p = s.p;
+    try {
+      await p.evaluate(() => {
+        state.holdings = [{ id: 'h1', ticker: 'K-US500X-A(A)', name: 'K-US500X-A(A)', type: 'fund', shares: 12000, avgPrice: 12.5, livePrice: 15.31, change: 22.5, currency: 'THB', broker: 'KBank' }];
+        state.dcaSchedules = [{ id: 'd1', ticker: 'VOO', amount: 5000, freq: 'รายเดือน', nextISO: todayISO() }, { id: 'd2', ticker: 'QQQ', amount: 3000, freq: 'รายเดือน', nextISO: billIsoAdd(todayISO(), -2) }];
+        updatePortfolioSummary(); renderHoldings(); renderDCA(); renderBudget(); showPage('overview'); initPhase11();
+      });
+      const wide = width >= 640, hero = await rect(p, '.hero-card'), cash = await rect(p, '#ovCash'), bar = await rect(p, '#alertBar');
+      if (wide) assert.ok(cash.x > hero.x + 200 && bar.x > hero.x + 200 && bar.b <= cash.y && hero.y < 220, 'กางจอ: ยอดรวมซ้าย เตือน+เงินเดือนนี้ขวา');
+      else assert.ok(bar.b <= hero.y && hero.b <= cash.y && Math.abs(cash.x - hero.x) < 2, 'มือถือ: เตือน → ยอดรวม → เงินเดือนนี้');
+      const qa = await rect(p, '.quick-actions'); assert.ok(qa.b < height - (wide ? 0 : 70), 'ปุ่มลัดต้องเห็นโดยไม่เลื่อน b=' + qa.b);
+      const over = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.ok(await over() <= 0);
+      // การ์ดเงินเดือนนี้ = ตัวเลขเดียวกับหน้าบิล และแตะแล้วไปหน้าบิล
+      const m = await p.evaluate(() => { const t = billMonthTotals(todayISO().slice(0, 7)), plan = state.budgetExpenses.reduce((a, e) => a + e.amount, 0); return [t.surplus, t.income, t.consumption].map(v => billFmt0(v)).concat(Math.round(t.consumption / plan * 100) + '%'); });
+      const txt = await p.innerText('#ovCash'); m.forEach(v => assert.ok(txt.includes(v), 'การ์ดต้องมี ' + v + ' — ' + txt));
+      // DCA ถึงรอบ: เรื่องเดียวรวมทุกแผน แตะแล้วเลื่อนไปที่แผน และไม่ซ้ำในกล่องแจ้งเตือนอื่น
+      const dca = p.locator('#alertBar .alert-item[data-key^="dca:"]'); assert.equal(await dca.count(), 1);
+      assert.match(await dca.innerText(), /DCA เลยกำหนด 2 วัน · VOO, QQQ · ฿8,000/); assert.ok(!/DCA <strong>/.test(await p.innerHTML('#p11AlertsList')));
+      await dca.locator('.al-txt').click(); assert.ok(await p.evaluate(() => { const r = document.getElementById('dcaPlanCard').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }));
+      // พับ/กางแล้วจำไว้ และไม่ล้นจอเมื่อกางหมด
+      await p.evaluate(() => { document.querySelectorAll('#page-overview .ov-fold').forEach(d => { d.open = true; }); }); await p.waitForTimeout(80);
+      assert.ok(await over() <= 0); assert.deepEqual(await p.evaluate(() => Object.keys(ovFolds()).sort()), ['ovCal', 'ovFund', 'ovHeroMore', 'ovMacro']);
+      await p.evaluate(() => { document.getElementById('ovCal').open = false; }); await p.waitForTimeout(50); assert.equal(await p.evaluate(() => 'ovCal' in ovFolds()), false);
+      // ซ่อนยอด: ไม่มียอดเงินส่วนตัวหลุด
+      await p.evaluate(() => { pvToggle(); scrollTo(0, 0); }); await p.waitForTimeout(100);
+      for (const q of ['.hero-card', '#ovCash', '#alertBar', '#dcaPlanCard', '#holdingsList .holding-right']) assert.ok(!/฿\s?\d/.test(await p.locator(q).first().innerText()), 'ยอดหลุดใน ' + q);
+      await p.evaluate(() => pvToggle());
+      // แถบบน: เมนู ⋯ รวมคำสั่งเดิมครบ, แชต AI ซ่อนจนกว่าจะกด ✨
+      await p.click('#actionMenuBtn'); assert.equal(await p.getAttribute('#actionMenuBtn', 'aria-expanded'), 'true');
+      const menu = await p.innerText('#actionDropdown'); ['ใส่ราคา', 'ดึงจาก Sheet', 'เพิ่ม Holding', 'บันทึก Trade', 'แผน DCA'].forEach(t => assert.ok(menu.includes(t), t));
+      const dd = await rect(p, '#actionDropdown'); assert.ok(dd.x >= 0 && dd.r <= width); assert.equal(await p.evaluate(() => !!document.getElementById('authBtn').closest('#actionDropdown')), true);
+      await p.click('.logo'); assert.equal(await p.getAttribute('#actionMenuBtn', 'aria-expanded'), 'false');
+      assert.equal(await vis(p, '#aihCard'), false); await p.click('#aiTopBtn'); assert.equal(await vis(p, '#aihCard'), true); await p.click('#aihCloseBtn'); assert.equal(await vis(p, '#aihCard'), false);
+      await p.click('#ovCash'); assert.equal(await p.evaluate(() => document.getElementById('page-bills').classList.contains('active')), true);
+      passed++; console.log('PASS หน้าภาพรวม ' + width + 'px');
+    } catch (e) { failed++; console.log('FAIL หน้าภาพรวม ' + width, (e.stack || e.message).split('\n').slice(0, 6).join(' ')); }
+    errors.push(...s.errors); await s.b.close();
+  }));
   if (errors.length) { failed++; console.log('FAIL: มี JS error ' + errors.length + ' รายการ'); }
   console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL ${passed} PASSED`);
   process.exit(failed ? 1 : 0);
