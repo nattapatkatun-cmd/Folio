@@ -411,11 +411,41 @@ function billRwDues() {
   return billRwCards().map(prof => {
     const cur = billRwCycle(prof.stmtDay, today);
     const closed = billRwCycle(prof.stmtDay, billIsoAdd(cur.start, -1));
-    const due = billRwDue(closed.end, prof.dueDay);
-    const spent = billRwTxs(prof.card, closed.start, closed.end).reduce((a, t) => a + billAmtThb(t), 0);
-    const paid = (state.transactions || []).filter(t => t.category === 'cc_payment' && (t.card || '').trim() === prof.card && t.date > closed.end && t.date <= due).reduce((a, t) => a + billAmtThb(t), 0);
-    return { prof, closed, due, spent, paid, done: paid >= spent - 1, days: billRwDays(today, due) };
+    return billRwOwed(prof, closed, today);
   }).filter(x => x.spent > 0 && x.days >= -3).sort((a, b) => a.due.localeCompare(b.due));
+}
+// ยอดของบัตรในรอบ closed และที่จ่ายแล้วระหว่างวันตัดรอบถึงวันครบกำหนด
+function billRwOwed(prof, closed, today) {
+  const due = billRwDue(closed.end, prof.dueDay);
+  const spent = billRwTxs(prof.card, closed.start, closed.end).reduce((a, t) => a + billAmtThb(t), 0);
+  const paid = (state.transactions || []).filter(t => t.category === 'cc_payment' && (t.card || '').trim() === prof.card && t.date > closed.end && t.date <= due).reduce((a, t) => a + billAmtThb(t), 0);
+  return { prof, closed, due, spent, paid, done: paid >= spent - 1, days: billRwDays(today, due) };
+}
+// ─── แอปเฟส 5: ยอดบัตรที่ยังต้องจ่าย ให้แอป Android อ่านไปเตือนตอนปิดแอปอยู่ ───
+// เก็บที่ settings/due = { cards: [{ card, end, due, left }] } · คำนวณใหม่ได้เสมอ จึงไม่อยู่ในไฟล์สำรอง
+// มีรอบที่ปิดแล้ว รอบนี้ และรอบหน้า เพื่อให้ยังเตือนถูกแม้ไม่ได้เปิด Folio หลังวันตัดรอบ
+function billDueList(today) {
+  const out = [];
+  billRwCards().forEach(prof => {
+    let c = billRwCycle(prof.stmtDay, billIsoAdd(billRwCycle(prof.stmtDay, today).start, -1));
+    for (let i = 0; i < 3; i++, c = billRwCycle(prof.stmtDay, billIsoAdd(c.end, 1))) {
+      const x = billRwOwed(prof, c, today);
+      if (!x.done && x.spent > 0 && x.days >= 0) out.push({ card: prof.card, end: c.end, due: x.due, left: Math.round((x.spent - x.paid) * 100) / 100 });
+    }
+  });
+  return out.sort((a, b) => a.due.localeCompare(b.due) || a.card.localeCompare(b.card));
+}
+let _billDueSent = null, _billDueTimer = 0;
+function billDuePush() {
+  clearTimeout(_billDueTimer);
+  _billDueTimer = setTimeout(() => {
+    // ออฟไลน์ = ข้อมูลในเครื่องอาจเก่ากว่าของเครื่องอื่น รอให้ต่อเน็ตก่อน
+    if (!window.FB || !window._billTxLoaded || !window._billSettingsLoaded || navigator.onLine === false) return;
+    const cards = billDueList(todayISO()), now = JSON.stringify(cards);
+    if (now === _billDueSent) return;
+    _billDueSent = now;
+    window.FB.replace('settings', 'due', { cards });
+  }, 1000);
 }
 // กฎที่รายการ t จะใช้กับบัตรนี้ (null = อัตราปกติ, '-' = ไม่ได้คะแนน)
 function billRwMatchedRule(prof, t) {

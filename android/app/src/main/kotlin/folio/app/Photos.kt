@@ -86,16 +86,16 @@ class Photos(private val context: Context, private val now: () -> Long = System:
     }
 
     /** Copies of the photos for the browser, which may not read the originals. Those deleted in the meantime are left out. */
-    fun copies(ids: List<Long>): List<Uri> {
+    fun copies(ids: List<Long>): List<Uri> = copiesOf(ids.map { ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI, it) })
+    fun copiesOf(photos: List<Uri>): List<Uri> {
         val dir = File(context.cacheDir, "bills").apply { mkdirs() }
         // The browser may still be reading those of a moment ago.
         dir.listFiles()?.filter { now() - it.lastModified() > 60 * 60 * 1000 }?.forEach { it.delete() }
-        return ids.mapNotNull { id ->
+        return photos.mapIndexedNotNull { i, from ->
             runCatching {
-                val from = ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI, id)
                 val type = context.contentResolver.getType(from)
-                val file = File(dir, "$id-${now()}.${MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "jpg"}")
-                context.contentResolver.openInputStream(from)!!.use { i -> file.outputStream().use { i.copyTo(it) } }
+                val file = File(dir, "${from.lastPathSegment?.filter(Char::isDigit)}-$i-${now()}.${MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "jpg"}")
+                context.contentResolver.openInputStream(from)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
                 FileProvider.getUriForFile(context, "${context.packageName}.files", file)
             }.getOrNull()
         }

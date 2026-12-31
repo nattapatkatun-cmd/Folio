@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Folio</string>
     <string name="settings">ตั้งค่าแอป</string>
+    <string name="scan_slip">สแกนสลิป</string>
     <string name="add_bill">เพิ่มบิล</string>
     <string name="widget_name">พอร์ต Folio</string>
     <string name="widget_about">มูลค่าพอร์ต กำไร/ขาดทุน และ DCA ครั้งถัดไป</string>

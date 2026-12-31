@@ -7,7 +7,8 @@ const BK_VERSION = 1;
 const BK_COLS = { holdings: 'หลักทรัพย์ในพอร์ต', trades: 'ประวัติซื้อขาย', dca: 'แผน DCA', portfolioSnapshots: 'มูลค่าพอร์ตรายวัน',
   transactions: 'บิล/รายการ', budget_expenses: 'งบรายจ่าย', budget_savings: 'เป้าออม', signals: 'Watchlist', settings: 'ตั้งค่า (บัตร, รายได้, ความเสี่ยง)', subscriptions: 'Subscription' };
 // settings/urls มีรหัสของ Sheet และเป็นตัวกำหนดว่ารหัสถูกส่งไปที่ไหน → ไม่ส่งออก และไม่รับจากไฟล์
-const bkSkip = (col, id) => col === 'settings' && id === 'urls';
+// settings/due คำนวณใหม่ทุกครั้งที่เปิดแอป (billDuePush)
+const bkSkip = (col, id) => col === 'settings' && (id === 'urls' || id === 'due');
 // ค่าที่อยู่เฉพาะในเครื่อง ไม่มีใน Firestore · ไม่มี API key และ cache
 const bkLocalOk = k => ['folio_p10_targets', 'folio_p10_fund_targets', 'folio_bmCustomTickers', 'folio_peak_value'].includes(k) || /^folio_yoy_snapshot_\d{4}$/.test(k);
 // สำเนาในเครื่องของ settings/bill (คีย์ folio_bill_* ที่ billLoadSettings เขียน)

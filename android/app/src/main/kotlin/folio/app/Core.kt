@@ -49,6 +49,45 @@ fun dueReminders(plans: List<DcaPlan>, said: Map<String, Int>, today: LocalDate)
     return due to plans.filter { stages.getValue(it) > 0 }.associate { key(it) to maxOf(stages.getValue(it), said[key(it)] ?: 0) }
 }
 
+enum class Kind { CARD, SUB }
+
+/** A card's bill to pay, or a subscription about to be charged. `amount`: baht. `card`: what a subscription is charged to. */
+data class Bill(val kind: Kind, val name: String, val amount: Double, val date: LocalDate, val card: String = "") {
+    fun left(today: LocalDate) = ChronoUnit.DAYS.between(today, date)
+}
+
+private fun date(v: Any?) = runCatching { LocalDate.parse(v as String) }.getOrNull()
+
+/** settings/due, which billDuePush in js/rewards.js writes. */
+fun cardBills(doc: Map<String, Any?>): List<Bill> = (doc["cards"] as? List<*>).orEmpty().mapNotNull { row ->
+    val o = row as? Map<*, *> ?: return@mapNotNull null
+    Bill(Kind.CARD, (o["card"] as? String)?.ifBlank { null } ?: return@mapNotNull null, number(o["left"]) ?: 0.0, date(o["due"]) ?: return@mapNotNull null)
+}
+
+/** The next charge, today's included. Counted from the first one, as billSubDate in js/bill-core.js: the 31st must not become the 28th for good. */
+fun subBill(doc: Map<String, Any?>, today: LocalDate): Bill? {
+    val first = date(doc["startDate"]) ?: return null
+    if (doc["active"] != true) return null
+    val step = if (doc["cycle"] == "yearly") 12L else 1L
+    val next = generateSequence(0L) { it + step }.map { first.plusMonths(it) }.first { it >= today }
+    val amount = number(doc["amountThb"])?.takeIf { it != 0.0 } ?: number(doc["amount"]) ?: 0.0
+    return Bill(Kind.SUB, (doc["name"] as? String).orEmpty().ifBlank { "Subscription" }, amount, next, (doc["card"] as? String).orEmpty())
+}
+
+/** Days before. Whoever missed them hears it once on the day itself. */
+private val BEFORE = mapOf(Kind.CARD to listOf(3L, 1L), Kind.SUB to listOf(1L))
+
+/** As dueReminders. What was said stays until its day is over, so that a corrected amount does not remind again. */
+fun billReminders(bills: List<Bill>, said: Map<String, Int>, today: LocalDate): Pair<List<Bill>, Map<String, Int>> {
+    fun key(b: Bill) = "${b.kind}|${b.name}|${b.date}"
+    val stages = bills.filter { it.left(today) >= 0 }.associateWith { b -> BEFORE.getValue(b.kind).count { b.left(today) <= it } }
+    val due = stages.keys.filter { stages.getValue(it) > (said[key(it)] ?: 0) }.sortedBy { it.date }
+    val old = said.filterKeys { k -> date(k.substringAfterLast('|'))?.let { it >= today } == true }
+    return due to old + due.associate { key(it) to stages.getValue(it) }
+}
+
+fun whenLeft(b: Bill, today: LocalDate) = when (val n = b.left(today)) { 0L -> "วันนี้"; 1L -> "พรุ่งนี้"; else -> "อีก $n วัน" }
+
 /** The same sums as applySheetData in js/advisor.js. */
 data class Totals(val value: Double, val gain: Double, val at: Long) {
     val percent: Double? get() = (value - gain).takeIf { it > 0 }?.let { gain / it * 100 }
