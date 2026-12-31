@@ -1220,6 +1220,27 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     } catch (e) { failed++; console.log('FAIL แอปเฟส 4', (e.stack || e.message).split('\n').slice(0, 9).join(' ')); }
     errors.push(...s.errors); await s.b.close();
   }
+  // จอกาง (Fold 8 ด้านใน): แผงรายละเอียดบิล + แผง AI
+  await Promise.all([[640, 740], [680, 760], [830, 740]].map(async ([width, height]) => {
+    const s = await lib.open({ width, height });
+    try {
+      await s.p.evaluate(() => { for (let i = 0; i < 25; i++) state.transactions.push({ ...state.transactions[1], id: 'q' + i, merchant: 'ร้าน Q' + i, amount: 1500, currency: 'JPY', fxToThb: 0.23, amountThb: 345 }); billSetTab('list'); billRender(); billRenderList(); });
+      const row = s.p.locator('#billList .bill-row[data-bill-id="q9"]'); await row.click();
+      const pane = () => s.p.evaluate(() => { const d = document.getElementById('billDetailPane'), r = d.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, vh: innerHeight, y: scrollY, text: d.innerText, seen: r.width > 0 }; });
+      await s.p.evaluate(() => document.querySelector('#billList .bill-row:last-child').scrollIntoView({ block: 'end' })); await s.p.waitForTimeout(150);
+      let d = await pane(); assert.ok(d.y > 300 && d.top >= 0 && d.bottom <= d.vh, 'แผงต้องอยู่ในจอเมื่อเลื่อนลง ' + JSON.stringify(d));
+      assert.ok(d.text.includes('ร้าน Q9') && d.text.includes('1,500')); assert.equal(await s.p.locator('#bill-confirm-modal.open').count(), 0);
+      await s.p.evaluate(() => pvToggle()); await s.p.waitForTimeout(100); d = await pane(); assert.ok(!/345|1,500/.test(d.text) && d.text.includes('••••')); await s.p.evaluate(() => pvToggle());
+      const over = () => s.p.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.ok(await over() <= 0);
+      await s.p.evaluate(() => billSetView('year')); assert.equal((await pane()).seen, false, 'มุมมองปีต้องไม่ค้างบิลเก่า');
+      assert.ok(await s.p.evaluate(() => { const t = document.querySelector('#billList table'); return t.scrollWidth <= t.parentElement.clientWidth; }), 'ตารางปีต้องไม่ถูกตัด');
+      await s.p.fill('#billSearch', 'Q9'); assert.equal((await pane()).seen, true); await s.p.fill('#billSearch', ''); await s.p.evaluate(() => billSetView('month')); assert.equal((await pane()).seen, true);
+      await s.p.click('#aiTopBtn'); await s.p.evaluate(() => { location.hash = 'go=bill-add'; }); await s.p.waitForTimeout(300);
+      assert.equal(await s.p.locator('#aihBackdrop.open, #aihCard.aih-sheet-open').count(), 0, 'เปลี่ยนหน้าแล้วแผง AI ต้องปิด');
+      passed++; console.log('PASS จอกาง ' + width + 'px: แผงรายละเอียดบิลตามจอ มุมมองปีเต็มความกว้าง แผง AI ปิดเมื่อเปลี่ยนหน้า');
+    } catch (e) { failed++; console.log('FAIL จอกาง ' + width, (e.stack || e.message).split('\n').slice(0, 6).join(' ')); }
+    errors.push(...s.errors); await s.b.close();
+  }));
   if (errors.length) { failed++; console.log('FAIL: มี JS error ' + errors.length + ' รายการ'); }
   console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL ${passed} PASSED`);
   process.exit(failed ? 1 : 0);
