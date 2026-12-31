@@ -300,14 +300,25 @@ const typeClass = { set: 't-set', us: 't-us', crypto: 't-crypto', tech: 't-tech'
 function toggleActionMenu() {
   var dd = document.getElementById('actionDropdown');
   if (!dd) return;
-  dd.classList.toggle('open');
+  ovMenuAria(dd.classList.toggle('open'));
 }
+function ovMenuAria(open) { var b = document.getElementById('actionMenuBtn'); if (b) b.setAttribute('aria-expanded', String(!!open)); }
+// หัวข้อพับได้ในหน้าภาพรวม: จำไว้ในเครื่องว่าเปิดหรือพับ
+function ovFolds() { try { return JSON.parse(localStorage.getItem('folio_ov_open') || '{}') || {}; } catch (e) { return {}; } }
+function ovFoldSave(el) {
+  const o = ovFolds();
+  if (!!o[el.id] === el.open) return;
+  if (el.open) o[el.id] = 1; else delete o[el.id];
+  try { localStorage.setItem('folio_ov_open', JSON.stringify(o)); } catch (e) {}
+}
+function ovFoldsRestore() { const o = ovFolds(); document.querySelectorAll('#page-overview .ov-fold').forEach(el => { if (o[el.id]) el.open = true; }); }
+document.addEventListener('DOMContentLoaded', ovFoldsRestore);
 // Close dropdown when clicking outside
 document.addEventListener('click', function(e) {
   var wrap = document.getElementById('actionMenuWrap');
   if (wrap && !wrap.contains(e.target)) {
     var dd = document.getElementById('actionDropdown');
-    if (dd) dd.classList.remove('open');
+    if (dd) { dd.classList.remove('open'); ovMenuAria(false); }
   }
 });
 
@@ -905,6 +916,7 @@ async function deleteHoldingGroup(gi) {
 
 // --- Render DCA (card removed; function kept for DCA modal + Phase 11 alerts) ---
 function renderDCA() {
+  if (typeof renderAlerts === 'function') renderAlerts(); // แถบเตือน DCA ถึงรอบ
   const total = Math.round(dcaMonthly());
   const el = document.getElementById('dcaTotal');
   if (el) el.textContent = total ? '฿' + total.toLocaleString() + ' / เดือน' : '';
@@ -919,7 +931,7 @@ function renderDCA() {
     var overdueDays = dcaDueDays(d);
     var isDue = overdueDays !== null && overdueDays >= 0;
     var dueBadge = isDue
-      ? '<span style="font-size:9px;background:var(--amber);color:#fff;border-radius:4px;padding:1px 6px;font-weight:700;">' +
+      ? '<span style="font-size:9px;background:#B45309;color:#fff;border-radius:4px;padding:1px 6px;font-weight:700;">' +
         (overdueDays === 0 ? 'ครบกำหนดวันนี้' : 'เลยกำหนด ' + overdueDays + ' วัน') + '</span>'
       : '';
     var nextLabel = d.nextISO ? dcaDisplayDate(d.nextISO) : (d.next || 'ยังไม่ระบุ');
@@ -1095,6 +1107,7 @@ function budgetCats() {
 }
 
 function renderBudget() {
+  if (typeof renderOvCash === 'function') renderOvCash();
   const now = new Date();
   const ym = isoFromDate(now).slice(0, 7);
   document.getElementById('budgetMonth').textContent = now.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' }) + ' · แผน เทียบ ของจริงจาก 🧾 บิล';

@@ -2622,13 +2622,7 @@ function initPhase11() {
     }
   });
 
-  // 2. DCA due (today or overdue)
-  state.dcaSchedules.forEach(d => {
-    const overdueDays = dcaDueDays(d);
-    if (overdueDays === null || overdueDays < 0) return;
-    const label = overdueDays === 0 ? 'ครบกำหนดวันนี้' : 'เลยกำหนด ' + overdueDays + ' วัน';
-    alerts.push({ type: 'warn', icon: '💰', msg: 'DCA <strong>' + esc(d.ticker) + '</strong> ' + label + ' -- ซื้อ ฿' + Number(d.amount).toLocaleString() + ' เดี๋ยวนี้' });
-  });
+  // 2. DCA ถึงรอบ — อยู่ที่แถบเตือนบนสุดของหน้าแล้ว (billAlerts ใน js/bill.js)
 
   // 3. YoY gap alert
   if (window._p9Data) {

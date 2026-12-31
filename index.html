@@ -308,14 +308,11 @@ if (window._folioReady) tryAttachListeners();
     <div class="topbar-right">
       <button class="auth-btn" id="pvBtn" onclick="pvToggle()" aria-label="ซ่อนยอดเงิน">👁️</button>
       <button class="ai-top-btn" id="aiTopBtn" onclick="aihOpenSheet()" aria-label="ผู้ช่วย AI">✨ AI</button>
-      <button class="auth-btn" id="authBtn" style="display:none;" onclick="if(confirm('ออกจากระบบ?'))FBAuth.signOut()">ออก</button>
       <span class="offline-badge" id="offlineBadge" style="display:none;" title="ไม่มีอินเทอร์เน็ต — รายการที่บันทึกจะเก็บในเครื่องและซิงก์ให้เองเมื่อกลับมาออนไลน์">📴 ออฟไลน์</span>
-      <span class="date-badge" id="dateDisplay"></span>
       <div class="action-menu-wrap" id="actionMenuWrap">
-        <button class="action-menu-btn" onclick="toggleActionMenu()" id="actionMenuBtn">
-          ⚡ Actions <span style="font-size:9px;">▾</span>
-        </button>
+        <button class="action-menu-btn" onclick="toggleActionMenu()" id="actionMenuBtn" aria-label="เมนูเพิ่มเติม" aria-haspopup="true" aria-expanded="false">⋯</button>
         <div class="action-dropdown" id="actionDropdown">
+          <div class="dd-me"><div class="avatar">N</div><span class="date-badge" id="dateDisplay"></span></div>
           <div class="dd-label">ราคา</div>
           <button onclick="openModal('manual-price-modal');toggleActionMenu()">✏️ ใส่ราคา</button>
           <button onclick="fetchFromNavSheet(true);toggleActionMenu()">🔄 ดึงจาก Sheet</button>
@@ -324,9 +321,9 @@ if (window._folioReady) tryAttachListeners();
           <button onclick="openHoldingModal();toggleActionMenu()">+ เพิ่ม Holding</button>
           <button onclick="openModal('trade-modal');toggleActionMenu()">+ บันทึก Trade</button>
           <button onclick="openAddDcaModal();toggleActionMenu()">+ แผน DCA</button>
+          <button class="dd-out" id="authBtn" style="display:none;" onclick="toggleActionMenu();if(confirm('ออกจากระบบ?'))FBAuth.signOut()">ออกจากระบบ</button>
         </div>
       </div>
-      <div class="avatar">N</div>
     </div>
   </header>
 
@@ -337,93 +334,44 @@ if (window._folioReady) tryAttachListeners();
       <div class="page-title">ภาพรวมความมั่งคั่งของคุณ</div>
     </div>
 
-    <!-- เฟส 6d: แจ้งเตือนในแอป (บัตรครบกำหนด / งบหมวดใกล้เต็ม / Subscription ใกล้ตัด) -->
+    <div class="ov-grid">
+    <!-- เฟส 6d: แจ้งเตือนในแอป (บัตรครบกำหนด / DCA ถึงรอบ / งบหมวดใกล้เต็ม / Subscription ใกล้ตัด) -->
     <div id="alertBar" class="alert-bar" style="display:none;" role="status"></div>
 
+    <div class="ov-left">
     <!-- Hero -->
     <div class="hero-grid">
-      <div class="card">
+      <div class="card hero-card">
         <div class="hero-label">มูลค่าพอร์ตรวม</div>
         <div class="hero-val" id="totalValue">—</div>
-        <div class="hero-sub" id="todayChange" style="color:var(--text3);">อัพเดตราคาผ่าน ✏️ ใส่ราคา</div>
-        <div class="progress-section">
-          <div class="progress-meta">
-            <span>ความคืบหน้าสู่เป้า <span id="yoyTargetLabel">10%</span> ต่อปี</span>
-            <strong id="yoyPct">—</strong>
-          </div>
-          <div class="bar-track"><div class="bar-fill" id="yoyBar" style="width:0%"></div></div>
-          <div class="bar-note" id="yoyNote">รอข้อมูลพอร์ต...</div>
-          <div class="bar-note" id="twrLine" style="margin-top:3px;"></div>
-          <div class="bar-note" id="fxLine" style="margin-top:3px;"></div>
-          <div class="bar-note" id="reconcileNote" style="margin-top:3px;color:var(--amber);display:none;"></div>
+        <div class="hero-pl" title="กำไร/ขาดทุนที่ยังไม่รับรู้">
+          <span class="hero-val" id="unrealizedPL">—</span>
+          <span class="hero-sub" id="plPctLabel">—</span>
         </div>
+        <div class="hero-sub" id="todayChange" style="color:var(--text3);">อัพเดตราคาผ่าน ✏️ ใส่ราคา</div>
+        <div class="bar-note" id="reconcileNote" style="color:var(--amber);display:none;"></div>
         <div class="quick-actions">
           <button type="button" class="qa-btn qa-primary" onclick="billOpenManual()">＋ จดบิล</button>
           <button type="button" class="qa-btn" onclick="openModal('billAddModal')">📷 สแกน</button>
           <button type="button" class="qa-btn" onclick="openModal('trade-modal')">＋ ซื้อ/DCA</button>
         </div>
-      </div>
-
-
-
-      <div class="card">
-        <div class="hero-label">กำไร/ขาดทุนที่ยังไม่รับรู้</div>
-        <div class="hero-val" id="unrealizedPL">—</div>
-        <div class="hero-sub" id="plPctLabel">—</div>
-        <div style="margin-top:14px;display:flex;flex-direction:column;gap:6px;">
-          <div style="display:flex;justify-content:space-between;font-size:12px;">
-            <span style="color:var(--text3)">กำไรที่รับรู้แล้วปีนี้</span>
-            <strong id="realizedPLLabel" class="pos">—</strong>
+        <details class="ov-fold hero-more" id="ovHeroMore" ontoggle="ovFoldSave(this)">
+          <summary><span class="ov-fold-t">เป้า <span id="yoyTargetLabel">10%</span> ต่อปี</span><strong class="ov-sum" id="yoyPct">—</strong></summary>
+          <div class="bar-track"><div class="bar-fill" id="yoyBar" style="width:0%"></div></div>
+          <div class="bar-note" id="yoyNote">รอข้อมูลพอร์ต...</div>
+          <div class="bar-note" id="twrLine"></div>
+          <div class="bar-note" id="fxLine"></div>
+          <div class="hero-rows">
+            <div><span>กำไรที่รับรู้แล้วปีนี้</span><strong id="realizedPLLabel" class="pos">—</strong></div>
+            <div><span>ดีที่สุด</span><strong id="bestPerformerLabel">—</strong></div>
+            <div><span>แย่ที่สุด</span><strong id="worstPerformerLabel" class="neg">—</strong></div>
           </div>
-          <div style="display:flex;justify-content:space-between;font-size:12px;">
-            <span style="color:var(--text3)">ดีที่สุด</span>
-            <strong id="bestPerformerLabel">—</strong>
-          </div>
-          <div style="display:flex;justify-content:space-between;font-size:12px;">
-            <span style="color:var(--text3)">แย่ที่สุด</span>
-            <strong id="worstPerformerLabel" class="neg">—</strong>
-          </div>
-        </div>
+        </details>
       </div>
     </div>
-    <!-- สัญญาณตลาด: Macro + ปฏิทินเศรษฐกิจ -->
-    <div class="card" style="margin-bottom:14px;">
-      <div class="card-title">🌐 ภาพรวมตลาด (Macro) <button class="action" onclick="sgLoadMacro()">↻ รีเฟรช</button></div>
-      <div class="sg-macro-grid pv-public" id="sgMacroGrid"></div>
-      <div class="sg-msub" id="sgMacroStatus" style="margin-top:6px;"></div>
-      <details class="sg-howto"><summary>วิธีอ่าน</summary><div>
-        สีขอบซ้ายบอก <b>"ผลต่อพอร์ตเรา"</b> ของการเปลี่ยนแปลงวันนี้ ไม่ใช่แค่ขึ้น/ลง: <span class="sg-t-good">เขียว = ดีต่อพอร์ต</span>, <span class="sg-t-bad">แดง = กดดันพอร์ต</span>, เทา = แทบไม่เปลี่ยน<br>
-        • หุ้น (S&amp;P 500, Nasdaq, SET) และทอง ขึ้น = เขียว<br>
-        • US 10Y yield, ดอลลาร์ (DXY), USD/THB, VIX, น้ำมัน ขึ้น = แดง (ต้นทุนเงินแพง / ดอลลาร์แข็ง / ตลาดกลัว / เงินเฟ้อ)<br>
-        • USD/THB ขึ้น = บาทอ่อน → DCA กองต่างประเทศได้หน่วยน้อยลง แต่กองที่ไม่ hedge ค่าเงินที่ถืออยู่จะมีมูลค่าเป็นบาทเพิ่ม<br>
-        • Yield แสดงการเปลี่ยนเป็น bp (1 bp = 0.01%) · กราฟเล็กคือ ~1 เดือนล่าสุด · ชี้ที่การ์ดเพื่อดูคำอธิบาย<br>
-        ข้อมูลจาก Yahoo Finance อาจช้า ~15 นาที — ใช้ดูภาพใหญ่ ไม่ใช่จับจังหวะรายวัน
-      </div></details>
-      <div id="sgFundWrap" style="display:none;margin-top:14px;">
-        <div class="sg-fund-head"><span class="sg-sect" style="margin:0;">📈 กองทุนที่ถือ (NAV)</span><span class="sg-rngs" id="sgFundRanges"></span></div>
-        <div class="sg-macro-grid sg-fund-grid pv-public" id="sgFundGrid"></div>
-        <div class="sg-msub" style="margin-top:6px;">NAV จากแท็บ History ใน Portfolio Sheet (ที่เดียวกับราคาในแอป เก็บตั้งแต่ เม.ย. 2026) กองที่ไม่มีในแท็บนั้นใช้ ก.ล.ต. · NAV ประกาศวันละครั้ง (กองต่างประเทศมักช้า 1–2 วันทำการ) · เส้นประ = ต้นทุนเฉลี่ยของเรา · แตะการ์ดเพื่อดูสัญญาณของกองนั้น</div>
-      </div>
-    </div>
-    <div class="card" style="margin-bottom:14px;">
-      <div class="card-title">🗓️ ปฏิทินเศรษฐกิจ 8 วันข้างหน้า <span class="sg-msub">เวลาไทย</span></div>
-      <div id="sgCalList"></div>
-      <details class="sg-howto"><summary>วิธีอ่าน</summary><div>
-        <span class="sg-badge sg-b-high">สูง</span> = มักทำให้ตลาดผันผวนแรง (เช่น เงินเฟ้อ CPI, การจ้างงาน, ประชุม Fed/กนง.) · <span class="sg-badge sg-b-mid">กลาง</span> = มีผลรองลงมา · <span class="sg-badge sg-b-div">ปันผล</span> = วันปิดสมุดทะเบียน/จ่ายปันผลของกองที่ถืออยู่<br>
-        "คาด" = ค่าที่นักวิเคราะห์คาดไว้ · ถ้าตัวเลขจริงต่างจากคาดมาก ตลาดจะขยับแรง · สำหรับ DCA ระยะยาว <b>ไม่จำเป็นต้องหลบวันเหล่านี้</b> แค่รู้ไว้ว่าทำไมราคาแกว่ง<br>
-        แสดง: ข่าวสหรัฐ (สูง+กลาง), ข่าวไทย, และข่าวระดับสูงของยุโรป/จีน/ญี่ปุ่น/อังกฤษ · ที่มา Forex Factory + ตารางประชุม Fed/กนง. ทางการ
-      </div></details>
-    </div>
-    <!-- Phase 11: Decision Alerts -->
-    <div id="p11AlertsWrap" style="display:none;margin-bottom:14px;">
-      <div style="font-size:11px;font-weight:500;color:var(--text2);margin-bottom:8px;letter-spacing:0.3px;">⚡ การแจ้งเตือนที่ต้องดำเนินการ</div>
-      <div id="p11AlertsList" style="display:flex;flex-direction:column;gap:8px;"></div>
-    </div>
-
-
 
     <!-- Holdings -->
-    <div class="card" style="margin-bottom:14px;">
+    <div class="card ov-hold">
       <div class="card-title">
         หลักทรัพย์ที่ถือครอง
         <button class="action" onclick="openHoldingModal()">+ เพิ่ม</button>
@@ -431,21 +379,8 @@ if (window._folioReady) tryAttachListeners();
       <div id="holdingsList"></div>
     </div>
 
-
-
-
-
-    <!-- DCA Plans -->
-    <div class="card" style="margin-bottom:14px;" id="dcaPlanCard">
-      <div class="card-title">
-        แผน DCA <span id="dcaTotal" style="font-size:11px;font-weight:400;color:var(--text3);margin-left:6px;"></span>
-        <button class="action" onclick="openAddDcaModal()">+ เพิ่มแผน</button>
-      </div>
-      <div id="dcaPlanList"></div>
-    </div>
-
     <!-- Rebalancing vs target weights -->
-    <div class="card" style="margin-bottom:14px;" id="p10Card">
+    <div class="card ov-p10" id="p10Card">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
         <div class="card-title" style="margin-bottom:0;">⚖️ Rebalancing — สัดส่วนจริง vs เป้าหมาย</div>
         <div style="display:flex;gap:6px;">
@@ -468,7 +403,65 @@ if (window._folioReady) tryAttachListeners();
         <div id="p10AiText" style="font-size:12px;color:var(--text);line-height:1.8;"></div>
       </div>
     </div>
+    </div>
 
+    <div class="ov-right">
+    <!-- กระแสเงินสดเดือนนี้ (renderOvCash ใน js/bill.js) -->
+    <button type="button" class="card ov-cash" id="ovCash" onclick="billAlertGo('bills','overview')" aria-label="กระแสเงินสดเดือนนี้ เปิดหน้าบิล"></button>
+
+    <!-- Phase 11: Decision Alerts -->
+    <div class="ov-p11" id="p11AlertsWrap" style="display:none;">
+      <div style="font-size:11px;font-weight:500;color:var(--text2);margin-bottom:8px;letter-spacing:0.3px;">⚡ การแจ้งเตือนที่ต้องดำเนินการ</div>
+      <div id="p11AlertsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+
+    <!-- DCA Plans -->
+    <div class="card ov-dca" id="dcaPlanCard">
+      <div class="card-title">
+        แผน DCA <span id="dcaTotal" style="font-size:11px;font-weight:400;color:var(--text3);margin-left:6px;"></span>
+        <button class="action" onclick="openAddDcaModal()">+ เพิ่มแผน</button>
+      </div>
+      <div id="dcaPlanList"></div>
+    </div>
+
+    <!-- สัญญาณตลาด: Macro + ปฏิทินเศรษฐกิจ + กองทุนที่ถือ — พับไว้ โชว์สรุปที่หัว จำว่าเปิด/พับไว้ในเครื่อง -->
+    <div class="card ov-mkt">
+      <details class="ov-fold" id="ovMacro" ontoggle="ovFoldSave(this)">
+        <summary><span class="ov-fold-t">🌐 ตลาด (Macro)</span><span class="ov-sum pv-public" id="ovMacroSum"></span></summary>
+        <div class="sg-macro-grid pv-public" id="sgMacroGrid"></div>
+        <div class="ov-row"><div class="sg-msub" id="sgMacroStatus"></div><button class="action" onclick="sgLoadMacro()">↻ รีเฟรช</button></div>
+      <details class="sg-howto"><summary>วิธีอ่าน</summary><div>
+        สีขอบซ้ายบอก <b>"ผลต่อพอร์ตเรา"</b> ของการเปลี่ยนแปลงวันนี้ ไม่ใช่แค่ขึ้น/ลง: <span class="sg-t-good">เขียว = ดีต่อพอร์ต</span>, <span class="sg-t-bad">แดง = กดดันพอร์ต</span>, เทา = แทบไม่เปลี่ยน<br>
+        • หุ้น (S&amp;P 500, Nasdaq, SET) และทอง ขึ้น = เขียว<br>
+        • US 10Y yield, ดอลลาร์ (DXY), USD/THB, VIX, น้ำมัน ขึ้น = แดง (ต้นทุนเงินแพง / ดอลลาร์แข็ง / ตลาดกลัว / เงินเฟ้อ)<br>
+        • USD/THB ขึ้น = บาทอ่อน → DCA กองต่างประเทศได้หน่วยน้อยลง แต่กองที่ไม่ hedge ค่าเงินที่ถืออยู่จะมีมูลค่าเป็นบาทเพิ่ม<br>
+        • Yield แสดงการเปลี่ยนเป็น bp (1 bp = 0.01%) · กราฟเล็กคือ ~1 เดือนล่าสุด · ชี้ที่การ์ดเพื่อดูคำอธิบาย<br>
+        ข้อมูลจาก Yahoo Finance อาจช้า ~15 นาที — ใช้ดูภาพใหญ่ ไม่ใช่จับจังหวะรายวัน
+      </div></details>
+      </details>
+    </div>
+    <div class="card ov-cal">
+      <details class="ov-fold" id="ovCal" ontoggle="ovFoldSave(this)">
+        <summary><span class="ov-fold-t">🗓️ ปฏิทินเศรษฐกิจ</span><span class="ov-sum pv-public" id="ovCalSum"></span></summary>
+        <div class="sg-msub">8 วันข้างหน้า · เวลาไทย</div>
+        <div id="sgCalList"></div>
+      <details class="sg-howto"><summary>วิธีอ่าน</summary><div>
+        <span class="sg-badge sg-b-high">สูง</span> = มักทำให้ตลาดผันผวนแรง (เช่น เงินเฟ้อ CPI, การจ้างงาน, ประชุม Fed/กนง.) · <span class="sg-badge sg-b-mid">กลาง</span> = มีผลรองลงมา · <span class="sg-badge sg-b-div">ปันผล</span> = วันปิดสมุดทะเบียน/จ่ายปันผลของกองที่ถืออยู่<br>
+        "คาด" = ค่าที่นักวิเคราะห์คาดไว้ · ถ้าตัวเลขจริงต่างจากคาดมาก ตลาดจะขยับแรง · สำหรับ DCA ระยะยาว <b>ไม่จำเป็นต้องหลบวันเหล่านี้</b> แค่รู้ไว้ว่าทำไมราคาแกว่ง<br>
+        แสดง: ข่าวสหรัฐ (สูง+กลาง), ข่าวไทย, และข่าวระดับสูงของยุโรป/จีน/ญี่ปุ่น/อังกฤษ · ที่มา Forex Factory + ตารางประชุม Fed/กนง. ทางการ
+      </div></details>
+      </details>
+    </div>
+    <div class="card ov-fund" id="sgFundWrap" style="display:none;">
+      <details class="ov-fold" id="ovFund" ontoggle="ovFoldSave(this)">
+        <summary><span class="ov-fold-t">📈 กองทุนที่ถือ (NAV)</span><span class="ov-sum pv-public" id="ovFundSum"></span></summary>
+        <div class="sg-fund-head"><span class="sg-rngs" id="sgFundRanges"></span></div>
+        <div class="sg-macro-grid sg-fund-grid pv-public" id="sgFundGrid"></div>
+        <div class="sg-msub" style="margin-top:6px;">NAV จากแท็บ History ใน Portfolio Sheet (ที่เดียวกับราคาในแอป เก็บตั้งแต่ เม.ย. 2026) กองที่ไม่มีในแท็บนั้นใช้ ก.ล.ต. · NAV ประกาศวันละครั้ง (กองต่างประเทศมักช้า 1–2 วันทำการ) · เส้นประ = ต้นทุนเฉลี่ยของเรา · แตะการ์ดเพื่อดูสัญญาณของกองนั้น</div>
+      </details>
+    </div>
+    </div>
+    </div>
 
     <!-- ผู้ช่วย AI: ศูนย์รวมถาม-ตอบ -->
     <div class="card" style="margin-bottom:14px;" id="aihCard">
@@ -490,7 +483,7 @@ if (window._folioReady) tryAttachListeners();
         • ทุกคำตอบเริ่มด้วย "สรุป" อ่านบรรทัดแรกก็พอ รายละเอียดอยู่ด้านล่าง · ถ้า AI ค้นข่าว จะมีลิงก์แหล่งข่าวท้ายคำตอบ<br>
         • ปุ่ม 💰 ระบบจะเช็กว่ายอดในตารางรวมตรงกับงบไหม ถ้าไม่ตรงจะเตือน<br>
         • AI จะไม่แนะนำขาย SSF/RMF และไม่แนะนำขายเพราะข่าวระยะสั้น · ใช้เป็นความเห็นประกอบ ตัดสินใจเองเสมอ<br>
-        • ต้องการตาราง/ตัวเลขละเอียดแบบเดิม → เปิด "เครื่องมือ AI แบบละเอียด" ด้านล่าง
+        • ต้องการตาราง/ตัวเลขละเอียดแบบเดิม → เปิด "เครื่องมือ AI แบบละเอียด" ท้ายหน้าภาพรวม
       </div></details>
     </div>
 
