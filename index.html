@@ -80,6 +80,7 @@ window.FBAuth = {
   signIn: folioSignIn,
   signOut: () => signOut(auth),
   user: () => authUser,
+  token: fresh => (authUser ? authUser.getIdToken(!!fresh) : Promise.resolve('')), // ส่งให้ Worker ของ Folio เท่านั้น (workerFetch)
 };
 // กลับมาจากหน้า redirect ของ Google (ถ้ามี) — ไม่มีก็ได้ null
 getRedirectResult(auth).catch(e => { console.error('redirect sign-in failed:', e); authErr('เข้าสู่ระบบไม่สำเร็จ: ' + ((e && (e.code || e.message)) || e)); });
@@ -959,6 +960,23 @@ if (window._folioReady) tryAttachListeners();
       </div>
       <button class="btn-ghost" style="width:100%;font-size:12px;" onclick="yoyInspectBaseline()">📖 อ่านค่าที่เก็บไว้</button>
       <div id="yoyInspectOut" style="display:none;margin-top:12px;font-size:11.5px;line-height:1.7;"></div>
+    </div>
+
+    <!-- เฟส 4 (แอป): key อยู่ที่ Worker -->
+    <div class="card" style="margin-bottom:14px;border:1.5px solid var(--accent-light);" id="wkCard">
+      <div class="card-title">☁️ เก็บ API key ไว้ที่ Worker <span style="font-size:10px;color:var(--text3);font-weight:400;">— แทนการเก็บในเครื่อง</span></div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">
+        ใส่ครั้งเดียวที่ Cloudflare → <code>folio-proxy</code> → Settings → Variables and Secrets (ชนิด Secret)<br>
+        <code>OWNER_UID</code> = UID ของคุณ (กดคัดลอกด้านล่าง)<br>
+        <code>GEMINI_KEYS</code> = Gemini key หลายตัวคั่นด้วยจุลภาค<br>
+        <code>AV_KEYS</code> = Alpha Vantage key หลายตัวคั่นด้วยจุลภาค
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="wkCopyUid()">📋 คัดลอก UID</button>
+        <button class="btn-ghost" style="flex:1;font-size:12px;" id="wkCheckBtn" onclick="wkCheck()">🔍 ตรวจ Worker</button>
+      </div>
+      <div id="wkOut" role="status" style="font-size:12px;margin-top:8px;line-height:1.7;"></div>
+      <button class="btn-ghost" style="display:none;width:100%;font-size:12px;margin-top:8px;" id="wkForgetBtn" onclick="wkForgetKeys()">🗑️ ลบ key ออกจากเครื่องนี้</button>
     </div>
 
     <!-- AI Keys — สำคัญที่สุด -->

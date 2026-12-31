@@ -155,10 +155,40 @@ function geminiNormalize(d) {
 
 // opts (ไม่ใส่ = ทำงานเหมือนเดิมทุกอย่าง): model = รุ่นที่ใช้แทน GEMINI_MODEL · fallbackModel = รุ่นสำรองเมื่อรุ่นหลักตอบ 503/ไม่ว่าง (สลับทันทีไม่ต้องรอ)
 // timeoutMs = เวลารอต่อครั้ง · busyErr = ถ้ายังไม่ว่างจนครบรอบ ให้ throw 'busy' แทน 'all_quota' (503 ไม่ใช่โควตาหมด)
+// --- เฟส 4: key อยู่ที่ Worker ---
+// ID Token ส่งไป SET_PROXY (ค่าคงที่ในโค้ด) เท่านั้น ห้ามใช้ PROXY_URL ที่ผู้ใช้แก้ได้
+// folio_WORKER_KEYS = '1' เมื่อเครื่องนี้เคยเรียกผ่าน Worker สำเร็จ · เครื่องที่ไม่มี key เลยจะลอง Worker ให้เอง
+function workerOn(service) {
+  if (localStorage.getItem('folio_WORKER_KEYS') !== '1' && getKeys(service).length) return false;
+  return !!(typeof window !== 'undefined' && window.FBAuth && window.FBAuth.user());
+}
+async function workerFetch(query, opts) {
+  const send = async fresh => {
+    const token = await window.FBAuth.token(fresh);
+    const headers = { Authorization: 'Bearer ' + token };
+    if (opts && opts.body) headers['Content-Type'] = 'application/json';
+    return fetch(SET_PROXY + '/?' + query, Object.assign({}, opts, { headers }));
+  };
+  const r = await send(false);
+  return r.status === 401 ? send(true) : r; // token เพิ่งหมดอายุ/ถูกเปลี่ยน → ขอใหม่ครั้งเดียว
+}
+// Worker เป็นฝ่ายปฏิเสธเอง (ไม่ใช่ Gemini) หรือ Gemini ไม่รับตำแหน่งของ Worker → ใช้ key ในเครื่องแทนได้
+function workerRefused(d) {
+  return !!(d && (d.folio || (d.error && /location is not supported/i.test(d.error.message || ''))));
+}
+function workerReason(d) {
+  const f = d && d.folio;
+  return f === 'not_set' ? 'ยังไม่ได้ตั้ง Secret ที่ Worker' : f === 'signin' ? 'Worker ไม่รับการล็อกอิน ลองออกจากระบบแล้วเข้าใหม่'
+    : f === 'not_owner' ? 'OWNER_UID ที่ Worker ไม่ตรงกับบัญชีที่ล็อกอินอยู่' : f === 'bad_request' ? 'Worker ไม่รับคำขอนี้'
+    : f === 'upstream' ? 'Worker ติดต่อปลายทางไม่ได้ ลองใหม่อีกครั้ง' : 'Gemini ไม่รับคำขอจากตำแหน่งของ Worker';
+}
+
 async function callGemini(body, opts) {
   opts = opts || {};
   const keys = getKeys('GEMINI');
-  if (!keys.length) throw new Error('no_key');
+  let viaWorker = workerOn('GEMINI');
+  if (!keys.length && !viaWorker) throw new Error('no_key');
+  let slots = viaWorker ? 1 : keys.length; // Worker สลับ key ให้เองในคำขอเดียว
   let req = geminiPrepBody(body);
   let netRetries = 0, truncRetried = false;
   // google_search มีโควตาแยก (Grounding) — ถ้าติด 429 ตอนมี tools ลองใหม่ทันทีรอบเดียวโดยตัด tools ออก (ไม่รอ, ไม่หมุน key ก่อน)
@@ -166,7 +196,7 @@ async function callGemini(body, opts) {
   let searchSkipped = false;
   let model = opts.model || GEMINI_MODEL, switches = 0;
   const timeoutMs = opts.timeoutMs || GEMINI_TIMEOUT_MS;
-  for (let attempt = 0; attempt < keys.length * 2 + 3 + switches; attempt++) {
+  for (let attempt = 0; attempt < slots * 2 + 3 + switches; attempt++) {
     const key = getActiveKey('GEMINI');
     const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
     const headers = { 'Content-Type': 'application/json', 'x-goog-api-key': key };
@@ -174,7 +204,8 @@ async function callGemini(body, opts) {
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     let res, d;
     try {
-      res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(req), signal: ctl.signal });
+      const init = { method: 'POST', body: JSON.stringify(req), signal: ctl.signal };
+      res = viaWorker ? await workerFetch('gemini=' + encodeURIComponent(model), init) : await fetch(url, Object.assign(init, { headers }));
       const raw = await res.text();
       try { d = JSON.parse(raw); } catch (pe) { d = { error: { status: 'BAD_RESPONSE', message: 'HTTP ' + res.status } }; }
     } catch (e) {
@@ -190,6 +221,13 @@ async function callGemini(body, opts) {
     }
     clearTimeout(timer);
 
+    if (viaWorker && workerRefused(d)) {
+      if (!keys.length) throw new Error(d.folio === 'not_set' ? 'no_key' : workerReason(d));
+      viaWorker = false; slots = keys.length; switches++;
+      continue;
+    }
+    if (viaWorker && res.status === 200 && !keys.length) localStorage.setItem('folio_WORKER_KEYS', '1');
+
     const isRateLimit = d.error?.status === 'RESOURCE_EXHAUSTED' || res.status === 429;
     const isOverload = res.status === 503 || d.error?.status === 'UNAVAILABLE' ||
       (d.error?.message && (d.error.message.includes('high demand') || d.error.message.includes('overloaded')));
@@ -204,8 +242,8 @@ async function callGemini(body, opts) {
       continue;
     }
     if (isRateLimit || isOverload) {
-      rotateKey('GEMINI');
-      if (attempt - switches < keys.length * 2 - 1) {
+      if (!viaWorker) rotateKey('GEMINI');
+      if (attempt - switches < slots * 2 - 1) {
         const waitSec = isOverload ? 15 : 30;
         for (let s = waitSec; s > 0; s -= 5) {
           showToast((isOverload ? '⏳ Gemini busy -- รอ ' : '⏳ Rate limit -- รอ ') + s + 'วิ...');
@@ -1695,12 +1733,63 @@ async function saveSettings() {
   renderApiStatus();
 }
 
+// การ์ด "เก็บ API key ไว้ที่ Worker"
+function wkSay(html) { const el = document.getElementById('wkOut'); if (el) el.innerHTML = html; }
+function wkCopyUid() {
+  const u = window.FBAuth && window.FBAuth.user();
+  if (!u) { showToast('ล็อกอินก่อน'); return; }
+  navigator.clipboard.writeText(u.uid).then(() => showToast('คัดลอก UID แล้ว ✓'), () => showToast('คัดลอกไม่ได้'));
+}
+function wkLocalKeys() { return getKeys('GEMINI').length + getKeys('AV').length; }
+async function wkCheck() {
+  const btn = document.getElementById('wkCheckBtn'), del = document.getElementById('wkForgetBtn');
+  if (!(window.FBAuth && window.FBAuth.user())) { wkSay('⚠️ ล็อกอินก่อน'); return; }
+  del.style.display = 'none';
+  btn.disabled = true;
+  wkSay('กำลังตรวจ…');
+  try {
+    const c = await (await workerFetch('check=1')).json();
+    if (c.ok !== true) { wkSay('❌ ' + (c.folio ? workerReason(c) : 'Worker ยังเป็นเวอร์ชันเก่า')); return; }
+    if (!c.gemini) { wkSay('❌ ล็อกอินผ่าน แต่ยังไม่ได้ตั้ง <code>GEMINI_KEYS</code>'); return; }
+    // ถามจริงหนึ่งครั้ง: รู้ว่า key ใช้ได้และ Gemini รับคำขอจากตำแหน่งของ Worker (429/503 = ถึง Gemini แล้ว แค่ไม่ว่าง)
+    const r = await workerFetch('gemini=' + GEMINI_MODEL, { method: 'POST', body: JSON.stringify({ contents: [{ parts: [{ text: 'ตอบว่า ok' }] }], generationConfig: { maxOutputTokens: 256, thinkingConfig: { thinkingLevel: GEMINI_THINK_LEVEL } } }) });
+    const d = await r.json().catch(() => ({ error: { message: 'HTTP ' + r.status } }));
+    if (!r.ok) {
+      const busy = r.status === 429 || r.status === 503;
+      wkSay((busy ? '⏳ ' : '❌ ') + esc(workerRefused(d) ? workerReason(d) : busy ? 'ถึง Gemini แล้ว แต่ตอนนี้ไม่ว่างหรือโควตาเต็ม รอสักครู่แล้วตรวจอีกครั้ง' : 'Gemini: ' + ((d.error && d.error.message) || 'HTTP ' + r.status)));
+      return;
+    }
+    localStorage.setItem('folio_WORKER_KEYS', '1');
+    const avGap = !c.av && getKeys('AV').length;
+    wkSay('✅ ใช้ได้ — Gemini ' + c.gemini + ' key · Alpha Vantage ' + c.av + ' key เครื่องนี้เรียกผ่าน Worker แล้ว'
+      + (avGap ? '<br>⚠️ ยังไม่ได้ตั้ง <code>AV_KEYS</code> ตั้งแล้วตรวจอีกครั้งก่อนลบ key' : wkLocalKeys() ? '<br>ลองอ่านบิล 1 ใบ ถ้าใช้ได้ค่อยลบ key ออกจากเครื่อง' : ''));
+    if (wkLocalKeys() && !avGap) del.style.display = '';
+    renderApiStatus();
+  } catch (e) {
+    wkSay('❌ เชื่อมต่อ Worker ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่');
+  } finally { btn.disabled = false; }
+}
+function wkForgetKeys() {
+  if (!confirm('ลบ API key ทั้งหมดออกจากเครื่องนี้? แอปจะใช้ key ที่ Worker แทน')) return;
+  ['AV', 'GEMINI'].forEach(svc => {
+    for (let i = 0; i < SERVICES[svc].slots; i++) {
+      localStorage.removeItem(`folio_${svc}_KEY_${i}`);
+      const el = document.getElementById(`cfg-${svc.toLowerCase()}-${i}`);
+      if (el) el.value = '';
+    }
+  });
+  document.getElementById('wkForgetBtn').style.display = 'none';
+  wkSay('✅ ลบ key ออกจากเครื่องนี้แล้ว ใช้ผ่าน Worker');
+  renderApiStatus();
+}
+
 function renderApiStatus() {
   const el = document.getElementById('apiStatus');
   if (!el) return;
+  const wk = localStorage.getItem('folio_WORKER_KEYS') === '1';
   const checks = [
-    { name: 'Gemini AI', icon: '🤖', has: getKeys('GEMINI').length > 0, keys: getKeys('GEMINI').length },
-    { name: 'Alpha Vantage', icon: '📈', has: getKeys('AV').length > 0, keys: getKeys('AV').length },
+    { name: 'Gemini AI', icon: '🤖', has: wk || getKeys('GEMINI').length > 0, keys: wk ? 1 : getKeys('GEMINI').length },
+    { name: 'Alpha Vantage', icon: '📈', has: wk || getKeys('AV').length > 0, keys: wk ? 1 : getKeys('AV').length },
     { name: 'SET Proxy', icon: '🔌', has: true, keys: 1 },
     { name: 'Google Sheets', icon: '📊', has: true, keys: 1 },
     { name: 'NAV Sheet', icon: '📈', has: !!(window._NAV_SHEET_URL || NAV_SHEET_DEFAULT), keys: 1 },
@@ -2918,12 +3007,20 @@ function bmRenderCustomTags() {
 
 // ราคาย้อนหลังจาก Alpha Vantage: 1 เดือนใช้รายวัน (compact = 100 วันทำการล่าสุด ≈ 5 เดือน)
 // 6/12 เดือนใช้รายสัปดาห์ (ฟรี มีย้อนหลังครบ) — เดิมใช้รายวัน compact ทุกช่วง ช่วง 6/12 เดือนจึงได้แค่ ~5 เดือน
-// คืน { pts } หรือ { limited: true } เมื่อโดน rate limit หรือ { pts: [] } เมื่อไม่พบ
-async function bmAvSeries(symbol, days, avKey) {
+// คืน { noKey: true } เมื่อไม่มี key ทั้งในเครื่องและที่ Worker ·  { pts } หรือ { limited: true } เมื่อโดน rate limit หรือ { pts: [] } เมื่อไม่พบ
+async function bmAvSeries(symbol, days) {
   const weekly = days > 120;
   const fn = weekly ? 'TIME_SERIES_WEEKLY' : 'TIME_SERIES_DAILY&outputsize=compact';
-  const r = await fetch('https://www.alphavantage.co/query?function=' + fn + '&symbol=' + encodeURIComponent(symbol) + '&apikey=' + avKey);
-  const d = await r.json();
+  let d = null;
+  if (workerOn('AV')) {
+    d = await (await workerFetch('av=' + (weekly ? 'weekly' : 'daily') + '&symbol=' + encodeURIComponent(symbol))).json();
+    if (d.folio) d = null; // Worker ยังไม่พร้อม → ใช้ key ในเครื่อง
+  }
+  if (!d) {
+    const avKey = getActiveKey('AV');
+    if (!avKey) return { noKey: true, pts: [] };
+    d = await (await fetch('https://www.alphavantage.co/query?function=' + fn + '&symbol=' + encodeURIComponent(symbol) + '&apikey=' + avKey)).json();
+  }
   if (d.Note || d.Information) return { limited: true };
   const ts = d[weekly ? 'Weekly Time Series' : 'Time Series (Daily)'];
   if (!ts) return { pts: [], missing: true };
@@ -2991,9 +3088,8 @@ async function bmFetchCustomTickers() {
 
     // ─── 3. US stock / SET stock with exchange → Alpha Vantage ───
     try {
-      const avKey = getActiveKey('AV');
-      if (!avKey) { showToast('ใส่ Alpha Vantage Key ก่อน (ตั้งค่า)'); continue; }
-      const res = await bmAvSeries(t.symbol, days, avKey);
+      const res = await bmAvSeries(t.symbol, days);
+      if (res.noKey) { showToast('ใส่ Alpha Vantage Key ก่อน (ตั้งค่า)'); continue; }
       if (res.limited) {
         showToast('Alpha Vantage rate limit — ' + t.symbol + ' ดึงไม่ได้ (25 req/day)');
         continue;
@@ -3075,11 +3171,8 @@ async function bmFetch() {
 
   // S&P500 via Alpha Vantage
   try {
-    const avKey = getActiveKey('AV');
-    if (avKey) {
-      const res = await bmAvSeries('SPY', days, avKey);
-      if (res.pts && res.pts.length >= 2) _bmData.spy = { label:'S&P500 (SPY)', icon:'🇺🇸', color:'#3B82F6', prices: res.pts };
-    }
+    const res = await bmAvSeries('SPY', days);
+    if (res.pts && res.pts.length >= 2) _bmData.spy = { label:'S&P500 (SPY)', icon:'🇺🇸', color:'#3B82F6', prices: res.pts };
   } catch(e) {}
 
   // SET Index via proxy (daily snapshot — proxy returns single price+change, build synthetic series)

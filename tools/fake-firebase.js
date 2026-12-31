@@ -46,8 +46,10 @@ export const onSnapshot = (c, cb) => { (S.listeners[c.path] = S.listeners[c.path
 const AUTH = `
 const A = window.__auth = window.__auth || { user: null, nextUser: { uid: 'test-uid', email: 'test@example.com' }, subs: [] };
 export const getAuth = app => ({ app });
+// getIdToken จำลอง (เฟส 4)
+const withTok = u => u && Object.assign(u, { getIdToken: async f => (f ? 'fresh' : 'tok') });
 export const GoogleAuthProvider = function () { this.setCustomParameters = () => {}; };
-export const onAuthStateChanged = (auth, cb) => { A.subs.push(cb); setTimeout(() => cb(A.user), 0); return () => {}; };
+export const onAuthStateChanged = (auth, cb) => { A.subs.push(cb); setTimeout(() => cb(withTok(A.user)), 0); return () => {}; };
 export const signInWithPopup = async () => { A.user = A.nextUser; A.subs.forEach(cb => cb(A.user)); return { user: A.user }; };
 export const signInWithRedirect = async () => {};
 export const getRedirectResult = async () => null;
