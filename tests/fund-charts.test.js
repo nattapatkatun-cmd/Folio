@@ -18,12 +18,15 @@ assert.ok(sectStart > 0 && sectEnd > sectStart, 'ไม่พบส่วนก�
 const CODE = ['sgNorm', 'sgAssetFromHolding', 'sgFmtNum', 'sgPct'].map(fnSrc).join('\n') +
   '\nlet _sgLoading = false;\n' + src.slice(sectStart, sectEnd);
 
+const pf = fs.readFileSync(path.join(__dirname, '..', 'js', 'portfolio.js'), 'utf8');
+const URL_FN = pf.slice(pf.indexOf('function sheetRequestUrl('), pf.indexOf('\n}\n', pf.indexOf('function sheetRequestUrl(')) + 3);
+
 const TODAY = '2026-12-21';
 function env(holdings) {
   const store = {}, els = {}, timers = [];
   const el = id => (els[id] = els[id] || { id, innerHTML: '', style: { display: 'none' } });
   const sandbox = {
-    window: { _sgData: {} }, state: { holdings },
+    window: { _sgData: {} }, state: { holdings }, URLSearchParams,
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
     document: { getElementById: id => (['sgFundWrap', 'sgFundGrid', 'sgFundRanges'].includes(id) ? el(id) : null) },
     todayISO: () => TODAY, esc: s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'),
@@ -31,7 +34,7 @@ function env(holdings) {
     sgAssetList: () => [], sgOpen() {}, sgProjCache: () => ({}),
   };
   vm.createContext(sandbox);
-  vm.runInContext(CODE, sandbox);
+  vm.runInContext(URL_FN + CODE, sandbox);
   return { s: sandbox, store, els, timers };
 }
 // NAV รายวัน (ทุกวัน) ย้อนหลัง days วัน จบที่ TODAY: ขึ้นเป็นเส้นตรงจาก 10 → 10+days/100

@@ -14,6 +14,10 @@ const fnSrc = name => {
 };
 const APP = ['p17PostTradeToSheet', 'p17TradeRowToSheet', 'p17SyncTradeToSheet', 'p17RemoveTradeFromSheet'].map(fnSrc).join('\n');
 
+// sheetRequestUrl อยู่ใน portfolio.js
+const pf = fs.readFileSync(path.join(__dirname, '..', 'js', 'portfolio.js'), 'utf8');
+const URL_FN = pf.slice(pf.indexOf('function sheetRequestUrl('), pf.indexOf('\n}\n', pf.indexOf('function sheetRequestUrl(')) + 3);
+
 function appEnv(reply) {
   const calls = [], toasts = [];
   const sandbox = {
@@ -28,7 +32,7 @@ function appEnv(reply) {
     },
   };
   vm.createContext(sandbox);
-  vm.runInContext(APP, sandbox);
+  vm.runInContext(URL_FN + APP, sandbox);
   return { s: sandbox, calls, toasts };
 }
 const okReply = p => (p.action === 'update_holding' ? { ok: true, row: 3, newQty: 1, newAvgCost: 1 } : { ok: true, row: 2 });
@@ -73,8 +77,8 @@ test('Apps Script ยังไม่อัปเดต (ตอบข้อมู
 });
 
 // ── ฝั่ง Apps Script: ดึงโค้ดจากเทมเพลตใน p17CopyAppScript แล้วรันกับชีตจำลอง ──
-const tpl = src.match(/function p17CopyAppScript\(\) \{\n  const code = `([\s\S]*?)`;/);
-const GAS = vm.runInNewContext('`' + tpl[1] + '`');
+const tpl = src.match(/function p17CopyAppScript\(key\) \{\n  const code = `([\s\S]*?)`;/);
+const GAS = vm.runInNewContext('`' + tpl[1] + '`').replace('__FOLIO_KEY__', 'k1');
 
 function fakeSheet(rows) {
   const data = rows.map(r => r.slice());
@@ -107,7 +111,7 @@ function gasEnv(tabs) {
   };
   vm.createContext(sandbox);
   vm.runInContext(GAS, sandbox);
-  return { get: e => sandbox.doGet({ parameter: e }), sheets };
+  return { get: e => sandbox.doGet({ parameter: { folioKey: 'k1', ...e } }), raw: sandbox, sheets };
 }
 const HEAD6 = ['วันที่', 'ประเภท', 'หลักทรัพย์', 'ราคา', 'จำนวน', 'มูลค่า(THB)'];
 const ADD = { action: 'append_trade', id: 'abc123', date: '2026-12-20', type: 'BUY', asset: 'K-US500X-A(A)', price: '14.9344', qty: '669.5683', valueThb: '10000', fee: '0', broker: 'KBank', currency: 'THB' };
@@ -160,4 +164,25 @@ test('GAS nav_history: วันละ 1 จุดต่อกอง (ราค�
   assert.deepEqual(r.series['K-VIETNAM'], [['2026-12-16', 13.0], ['2026-12-17', 13.1]]);
   assert.deepEqual(r.series.SCBGOLDH, [['2026-04-18', 21.5254]]);
   assert.equal(gasEnv({}).get({ action: 'nav_history' }).ok, false);
+});
+
+test('GAS ล็อกด้วยรหัส: ไม่มีรหัส/รหัสผิด อ่านและแก้อะไรไม่ได้ ทั้ง GET และ POST', () => {
+  const g = gasEnv({ Trades: [HEAD6] });
+  const denied = { ok: false, error: 'unauthorized' };
+  for (const k of [undefined, '', 'k2']) {
+    for (const action of [undefined, 'update_holding', 'clear_append', 'append_trade', 'delete_trade', 'nav_history']) {
+      assert.deepEqual({ ...g.raw.doGet({ parameter: { ...ADD, tab: 'Trades', action, folioKey: k } }) }, denied);
+    }
+    assert.deepEqual({ ...g.raw.doPost({ postData: { contents: JSON.stringify({ action: 'update_holding', folioKey: k }) } }) }, denied);
+  }
+  assert.deepEqual({ ...g.raw.doGet() }, denied);
+  assert.deepEqual(g.sheets.Trades.data, [HEAD6]);
+});
+
+test('แอปแนบรหัสไปเฉพาะ Portfolio Sheet · ยังไม่มีรหัส = ส่งเหมือนเดิม', () => {
+  const { s } = appEnv(okReply);
+  assert.equal(s.sheetRequestUrl('https://script.example/exec'), 'https://script.example/exec');
+  s.window._SHEET_KEY = 'k1';
+  assert.equal(s.sheetRequestUrl('https://script.example/exec', { action: 'x' }), 'https://script.example/exec?action=x&folioKey=k1');
+  assert.equal(s.sheetRequestUrl('https://other.example/exec', { action: 'x' }), 'https://other.example/exec?action=x');
 });

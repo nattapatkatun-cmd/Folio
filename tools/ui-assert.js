@@ -1003,6 +1003,43 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     errors.push(...s.errors);
     await s.b.close();
   }
+  // แอปเฟส 1: การ์ดล็อกข้อมูล — ต้องไม่ออกรหัสจนกว่า Firestore จะล็อกจริง และผลตรวจต้องตรงกับที่เซิร์ฟเวอร์ตอบ
+  {
+    const s = await lib.open(null, '', { fake: true });
+    const txt = id => s.p.locator('#' + id).textContent();
+    let fs = 200, locked = false, sheetKey = '';
+    const cors = { 'access-control-allow-origin': '*' };
+    await s.p.route('https://firestore.googleapis.com/**', r => r.fulfill({ status: fs, headers: cors, contentType: 'application/json', body: '{}' }));
+    await s.p.route('https://script.google.com/**', r => {
+      const ok = !locked || new URL(r.request().url()).searchParams.get('folioKey') === sheetKey;
+      r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(ok ? { holdings: [], inputs: {} } : { ok: false, error: 'unauthorized' }) });
+    });
+    try {
+      await s.p.evaluate(() => { window.__clip = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { window.__clip.push(t); } } }); });
+      const rules = await txt('secRules');
+      assert.ok(rules.includes("request.auth.uid == 'test-uid'") && !rules.includes('if true'));
+      await s.p.evaluate(() => secCheckFirestore()); assert.match(await txt('secFsOut'), /ยังไม่ล็อก/);
+      await s.p.evaluate(() => secCopySheetScript()); assert.match(await txt('secSheetOut'), /ข้อ 1/);
+      assert.equal(await s.p.evaluate(() => window.__clip.length), 0);
+      fs = 500; await s.p.evaluate(() => secCheckFirestore()); assert.match(await txt('secFsOut'), /ตรวจไม่ได้/);
+      fs = 403; await s.p.evaluate(() => secCheckFirestore()); assert.match(await txt('secFsOut'), /^✅/);
+      await s.p.evaluate(() => secCopySheetScript());
+      sheetKey = await s.p.evaluate(async () => (await FB.get('settings', 'urls')).SHEET_KEY);
+      assert.match(sheetKey, /^[0-9a-f]{48}$/);
+      assert.ok((await s.p.evaluate(() => window.__clip[0])).includes("FOLIO_KEY_ = '" + sheetKey + "'"));
+      await s.p.evaluate(() => secCopySheetScript());
+      assert.equal(await s.p.evaluate(async () => (await FB.get('settings', 'urls')).SHEET_KEY), sheetKey); // กดซ้ำได้รหัสเดิม
+      await s.p.evaluate(() => saveSettings());
+      assert.equal(await s.p.evaluate(async () => (await FB.get('settings', 'urls')).SHEET_KEY), sheetKey); // บันทึกตั้งค่าไม่ลบรหัส
+      await s.p.evaluate(() => secCheckSheet()); assert.match(await txt('secSheetOut'), /ยังไม่ล็อก/);
+      locked = true; await s.p.evaluate(() => secCheckSheet()); assert.match(await txt('secSheetOut'), /^✅/);
+      await s.p.evaluate(() => showPage('settings')); await s.p.locator('#secCard').scrollIntoViewIfNeeded();
+      if (process.env.SHOT) await s.p.locator('#secCard').screenshot({ path: process.env.SHOT });
+      passed++; console.log('PASS แอปเฟส 1: ล็อก Firestore ก่อน แล้วจึงออกรหัส Sheet และตรวจผลได้');
+    } catch (e) { failed++; console.log('FAIL แอปเฟส 1', e.message.split('\n').slice(0, 3).join(' ')); }
+    errors.push(...s.errors);
+    await s.b.close();
+  }
   if (errors.length) { failed++; console.log('FAIL: มี JS error ' + errors.length + ' รายการ'); }
   console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL ${passed} PASSED`);
   process.exit(failed ? 1 : 0);

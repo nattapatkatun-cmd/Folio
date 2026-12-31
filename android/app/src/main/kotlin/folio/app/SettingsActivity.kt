@@ -238,9 +238,9 @@ fun SettingsScreen(s: Screen, on: Actions) {
         }
         item {
             Part("พอร์ตและ DCA") {
-                if (!s.configured) Soft("แอปนี้ถูกสร้างโดยไม่มีไฟล์ตั้งค่า Firebase จึงเตือน DCA ไม่ได้ วิดเจ็ตพอร์ตยังใช้ได้")
+                if (!s.configured) Soft("แอปนี้ถูกสร้างโดยไม่มีไฟล์ตั้งค่า Firebase จึงเตือน DCA และอ่านพอร์ตที่ล็อกไว้ไม่ได้")
                 else if (s.email == null) {
-                    Soft("เข้าสู่ระบบด้วยบัญชีเดียวกับใน Folio เพื่ออ่านแผน DCA")
+                    Soft("เข้าสู่ระบบด้วยบัญชีเดียวกับใน Folio เพื่ออ่านแผน DCA และพอร์ตในวิดเจ็ต")
                     Button({ on.signIn() }, enabled = !s.busy) { Text(if (s.busy) "กำลังเข้าสู่ระบบ…" else "เข้าสู่ระบบด้วย Google") }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {

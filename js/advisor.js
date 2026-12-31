@@ -369,9 +369,10 @@ async function p17SyncSheet(manual = false) {
   if (btn) btn.disabled = true;
   showToast('กำลังดึงข้อมูลจาก Portfolio Sheet...');
   try {
-    const resp = await fetch(url, { redirect: 'follow', mode: 'cors' });
+    const resp = await fetch(sheetRequestUrl(url), { redirect: 'follow', mode: 'cors' });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const data = await resp.json();
+    if (data.error) throw new Error(data.error); // เช่น unauthorized — ห้ามเอาไปทับมูลค่าเดิม
     const holdings = data.holdings || [];
     window._p17SyncTime = new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});
     // เส้นทางเดียวกับหน้าภาพรวม — ยอดรวมของสองหน้าจึงมาจากการคำนวณชุดเดียว
@@ -1172,7 +1173,7 @@ async function p17PostTradeToSheet(trade, undo) {
     broker: trade.broker || ''
   });
   try {
-    const res = await fetch(base + '?' + params.toString(), { redirect: 'follow', mode: 'cors' });
+    const res = await fetch(sheetRequestUrl(base, params), { redirect: 'follow', mode: 'cors' });
     const result = await res.json();
     if (!result.ok) {
       showToast(`⚠️ Sheet sync ล้มเหลว: ${result.error || 'ไม่ทราบสาเหตุ'}`);
@@ -1211,7 +1212,7 @@ async function p17TradeRowToSheet(action, tradeId, trade) {
     params.set('currency', trade.currency || 'THB');
   }
   try {
-    const res = await fetch(base + '?' + params.toString(), { redirect: 'follow', mode: 'cors' });
+    const res = await fetch(sheetRequestUrl(base, params), { redirect: 'follow', mode: 'cors' });
     const result = await res.json();
     if (result.ok === true) return true;
     // Apps Script ที่ยังไม่มี action นี้จะตอบข้อมูลพอร์ตแทน (ไม่มี ok)
@@ -1242,8 +1243,62 @@ async function p17RemoveTradeFromSheet(trade, tradeId) {
   await p17TradeRowToSheet('delete_trade', tradeId);
 }
 
-function p17CopyAppScript() {
-  const code = `function doGet(e) {
+// รหัสของ Portfolio Sheet: สร้างครั้งแรกแล้วใช้ค่าเดิมตลอด · เก็บใน Firestore จึงต้องล็อก rules ก่อน ไม่งั้นรหัสรั่ว
+async function secSheetKey() {
+  const FB = await whenFB();
+  const saved = ((await FB.getAll('settings')).find(d => d.id === 'urls') || {}).SHEET_KEY;
+  const key = saved || Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
+  if (!saved) await FB.setDoc('settings', 'urls', { SHEET_KEY: key });
+  window._SHEET_KEY = key;
+  localStorage.setItem('folio_SHEET_KEY', key);
+  return key;
+}
+async function secCopySheetScript() {
+  try {
+    if ((await secFirestoreState()).open !== false) { secSay('secSheetOut', false, 'ทำข้อ 1 ให้ผ่านก่อน เพราะรหัสถูกเก็บใน Firestore'); return; }
+    await p17CopyAppScript(await secSheetKey());
+    secSay('secSheetOut', true, 'คัดลอกโค้ดพร้อมรหัสแล้ว วางใน Apps Script แล้ว deploy เวอร์ชันใหม่ตามขั้นตอนด้านล่าง');
+  } catch (e) { secSay('secSheetOut', false, 'ทำไม่สำเร็จ: ' + e.message); }
+}
+function secSay(id, ok, text) {
+  const el = document.getElementById(id);
+  el.textContent = (ok ? '✅ ' : '⚠️ ') + text;
+  el.style.color = ok ? 'var(--green)' : 'var(--amber)';
+}
+
+// ถาม Firestore แบบไม่ล็อกอิน: 403 = ล็อกแล้ว · 200/404 = คนนอกเข้าถึงได้ · อื่น ๆ = ไม่รู้ (null)
+async function secFirestoreState() {
+  const r = await fetch('https://firestore.googleapis.com/v1/projects/folio-5fcd0/databases/(default)/documents/users/nattapat/settings/urls?mask.fieldPaths=updatedAt', { cache: 'no-store' });
+  return { open: r.status === 403 ? false : r.status === 200 || r.status === 404 ? true : null, status: r.status };
+}
+async function secCheckFirestore() {
+  try {
+    const st = await secFirestoreState();
+    if (st.open === null) { secSay('secFsOut', false, 'ตรวจไม่ได้ (HTTP ' + st.status + ') ลองใหม่อีกครั้ง'); return; }
+    if (st.open) { secSay('secFsOut', false, 'ยังไม่ล็อก: คนที่ไม่ได้ล็อกอินอ่านข้อมูลได้'); return; }
+    try { await (await whenFB()).getAll('settings'); }
+    catch (e) { secSay('secFsOut', false, 'ล็อกแล้ว แต่บัญชีนี้เข้าไม่ได้ — UID ใน rules ไม่ตรงกับบัญชีที่ล็อกอินอยู่'); return; }
+    secSay('secFsOut', true, 'ล็อกแล้ว: คนนอกอ่านไม่ได้ และบัญชีนี้ยังใช้ได้');
+  } catch (e) { secSay('secFsOut', false, 'ตรวจไม่ได้: ' + e.message); }
+}
+async function secCheckSheet() {
+  const url = (window._PORTFOLIO_SHEET_URL || '').trim();
+  try {
+    const ask = async u => (await fetch(u, { redirect: 'follow', cache: 'no-store' })).json();
+    const [outside, own] = await Promise.all([ask(url), ask(sheetRequestUrl(url))]);
+    if (outside.error !== 'unauthorized') secSay('secSheetOut', false, 'ยังไม่ล็อก: Sheet ตอบคำขอที่ไม่มีรหัส');
+    else if (!Array.isArray(own.holdings)) secSay('secSheetOut', false, 'ล็อกแล้ว แต่รหัสในแอปไม่ตรงกับใน Apps Script — คัดลอกโค้ดไปวางใหม่');
+    else secSay('secSheetOut', true, 'ล็อกแล้ว: ต้องมีรหัสจึงอ่านหรือแก้ Sheet ได้');
+  } catch (e) { secSay('secSheetOut', false, 'ตรวจไม่ได้: ' + e.message); }
+}
+
+async function p17CopyAppScript(key) {
+  const code = `// รหัสลับของ Folio: คำขอที่ไม่มีรหัสนี้จะไม่ได้ข้อมูลและแก้อะไรไม่ได้ — อย่าเผยแพร่โค้ดชุดนี้
+const FOLIO_KEY_ = '__FOLIO_KEY__';
+function folioAllowed_(key) { return String(key || '') === FOLIO_KEY_; }
+
+function doGet(e) {
+  if (!folioAllowed_(e && e.parameter && e.parameter.folioKey)) return json({ ok: false, error: 'unauthorized' });
   // App ส่ง update_holding มาทาง GET query string (ไม่ใช่ POST body) เพื่อเลี่ยงปัญหา CORS preflight
   if (e.parameter && e.parameter.action === 'update_holding') {
     return handleUpdateHolding(e.parameter);
@@ -1280,6 +1335,7 @@ function p17CopyAppScript() {
 function doPost(e) {
   try {
     const payload = JSON.parse(e.postData.contents);
+    if (!folioAllowed_(payload.folioKey)) return json({ ok: false, error: 'unauthorized' });
     if (payload.action === 'update_holding') return handleUpdateHolding(payload);
     return ContentService.createTextOutput(JSON.stringify({ok:true})).setMimeType(ContentService.MimeType.JSON);
   } catch(err) {
@@ -1494,7 +1550,8 @@ function handleNavHistory_() {
   });
   return ContentService.createTextOutput(JSON.stringify({ ok: true, series: series })).setMimeType(ContentService.MimeType.JSON);
 }`;
-  navigator.clipboard.writeText(code).then(() => showToast('คัดลอก AppScript Code แล้ว ✓'));
+  await navigator.clipboard.writeText(code.replace('__FOLIO_KEY__', key));
+  showToast('คัดลอก AppScript Code แล้ว ✓');
 }
 
 const CFG_KEYS = {
@@ -1516,6 +1573,7 @@ function _applyUrlsToWindow(urls) {
   window._SHEETS_URL   = urls.SHEETS_URL   || SHEETS_URL;
   window._NAV_SHEET_URL = urls.NAV_SHEET_URL || NAV_SHEET_DEFAULT;
   window._PORTFOLIO_SHEET_URL = urls.PORTFOLIO_SHEET_URL || PORTFOLIO_SHEET_DEFAULT;
+  if (urls.SHEET_KEY) { window._SHEET_KEY = urls.SHEET_KEY; localStorage.setItem('folio_SHEET_KEY', urls.SHEET_KEY); }
   // Also update localStorage as offline cache
   URL_FIELDS.forEach(k => {
     if (urls[k]) localStorage.setItem('folio_' + k, urls[k]);
@@ -1563,11 +1621,11 @@ async function loadSettings() {
   whenFB().then(FB => FB.getAll('settings')).then(docs => {
     const urlDoc = docs.find(d => d.id === 'urls');
     if (!urlDoc) return;
-    const before = window._PORTFOLIO_SHEET_URL;
+    const before = window._PORTFOLIO_SHEET_URL + '|' + (localStorage.getItem('folio_SHEET_KEY') || '');
     _applyUrlsToWindow(urlDoc);
     _applyUrlsToInputs(urlDoc);
     // URL ของ Sheet ต่างจากที่ใช้ดึงตอนเปิดแอป → ดึงใหม่จาก URL ที่ถูกต้อง
-    if (window._PORTFOLIO_SHEET_URL !== before) autoFetchNavSheet();
+    if (window._PORTFOLIO_SHEET_URL + '|' + (localStorage.getItem('folio_SHEET_KEY') || '') !== before) autoFetchNavSheet();
   }).catch(() => {});
 }
 
@@ -1825,7 +1883,7 @@ async function fetchFromNavSheet(manual = false) {
   if (!url) { if (manual) showToast('ยังไม่ได้ใส่ Portfolio Sheet URL ใน ⚙️ ตั้งค่า'); return; }
   if (manual) showToast('กำลังดึงราคาจาก Google Sheet...');
   try {
-    const resp = await fetch(url, { redirect: 'follow', mode: 'cors' });
+    const resp = await fetch(sheetRequestUrl(url), { redirect: 'follow', mode: 'cors' });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const data = await resp.json();
     if (data.error) throw new Error(data.error);
@@ -1865,15 +1923,26 @@ function testFirebaseWrite() {
   });
 }
 
-function copyFirebaseRules() {
-  const rules = `rules_version = '2';
+// rules ผูกกับ UID ของบัญชีที่ล็อกอินอยู่ — คนอื่นที่ล็อกอิน Google ก็เข้าไม่ได้
+function secRules() {
+  const u = window.FBAuth && window.FBAuth.user();
+  if (!u) return null;
+  return `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/nattapat/{document=**} {
-      allow read, write: if true;
+      allow read, write: if request.auth != null && request.auth.uid == '${u.uid}';
     }
   }
 }`;
+}
+function secShowRules() {
+  const el = document.getElementById('secRules');
+  if (el) el.textContent = secRules() || 'ล็อกอินก่อน แล้ว rules ที่ใส่ UID ของคุณจะแสดงที่นี่';
+}
+function copyFirebaseRules() {
+  const rules = secRules();
+  if (!rules) { showToast('ล็อกอินก่อน'); return; }
   navigator.clipboard.writeText(rules).then(() => showToast('คัดลอก Rules แล้ว ✓'));
 }
 

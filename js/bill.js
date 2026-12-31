@@ -1947,7 +1947,7 @@ async function billBackupSheet() {
   try {
     for (const m of months) {
       const params = new URLSearchParams({ action: 'clear_append', tab: 'Bills_' + m, data: JSON.stringify({ headers: BILL_EXPORT_HEADERS, rows: billRowsForExport(byMonth[m]) }) });
-      const url = base + '?' + params.toString();
+      const url = sheetRequestUrl(base, params);
       const res = await fetch(url, { redirect: 'follow', mode: 'cors' });
       let j = null;
       try { j = await res.json(); } catch (_) {}

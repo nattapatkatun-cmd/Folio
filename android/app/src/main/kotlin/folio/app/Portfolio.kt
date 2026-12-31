@@ -3,6 +3,7 @@ package folio.app
 import android.app.AlarmManager
 import android.content.Context
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import java.net.HttpURLConnection
@@ -18,14 +19,15 @@ import org.json.JSONObject
 /** The user's Folio documents, always from the server: an old copy would remind of what is already bought. */
 interface Cloud {
     suspend fun dca(): List<Pair<String, Map<String, Any?>>>
-    suspend fun sheetUrl(): String?
+    /** Address and secret key of the Portfolio Sheet. */
+    suspend fun sheet(): Pair<String?, String?>
 }
 
 object FirestoreCloud : Cloud {
     // The web app keeps everything under this name, not under the account's id (UID in index.html).
     private fun path(name: String) = FirebaseFirestore.getInstance().collection("users/nattapat/$name")
     override suspend fun dca() = path("dca").get(Source.SERVER).await().documents.map { it.id to it.data.orEmpty() }
-    override suspend fun sheetUrl() = path("settings").document("urls").get(Source.SERVER).await().getString("PORTFOLIO_SHEET_URL")
+    override suspend fun sheet() = path("settings").document("urls").get(Source.SERVER).await().run { getString("PORTFOLIO_SHEET_URL") to getString("SHEET_KEY") }
 }
 
 /** What the widget shows and the DCA reminder needs. */
@@ -49,10 +51,12 @@ class Portfolio(private val context: Context, private val zone: ZoneId = ZoneId.
     }
 
     /** For another account. */
-    fun forget() = prefs.edit { remove("plans"); remove("said"); remove("url") }
+    fun forget() = prefs.edit { remove("plans"); remove("said"); remove("url"); remove("key") }
 
     suspend fun readTotals(now: Long = System.currentTimeMillis()): Boolean {
-        val text = fetch(prefs.getString("url", null) ?: SHEET)
+        val url = (prefs.getString("url", null) ?: SHEET).toUri().buildUpon()
+        prefs.getString("key", null)?.let { url.appendQueryParameter("folioKey", it) }
+        val text = fetch(url.build().toString())
         val totals = Totals.ofSheet(text, now) ?: return false
         prefs.edit { putString("totals", totals.toText()) }
         return true
@@ -60,10 +64,11 @@ class Portfolio(private val context: Context, private val zone: ZoneId = ZoneId.
 
     suspend fun readCloud(cloud: Cloud) {
         // Checked, because it decides where this app connects to.
-        val url = cloud.sheetUrl()?.trim()?.takeIf { it.startsWith("https://script.google.com/") }
+        val (address, key) = cloud.sheet()
+        val url = address?.trim()?.takeIf { it.startsWith("https://script.google.com/") }
         val plans = JSONObject()
         cloud.dca().forEach { (id, doc) -> dcaPlan(id, doc)?.let { plans.put(id, JSONObject().put("ticker", it.ticker).put("amount", it.amount).put("nextISO", it.next.toString())) } }
-        prefs.edit { putString("url", url); putString("plans", plans.toString()) }
+        prefs.edit { putString("url", url); putString("key", key); putString("plans", plans.toString()) }
     }
 
     /** What to remind of now; it counts as said. Call after readCloud. */
