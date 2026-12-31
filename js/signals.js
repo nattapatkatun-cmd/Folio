@@ -143,7 +143,13 @@ const SG_CB_EVENTS = [
   { date: '2027-07-28T14:00:00-04:00', title: 'Fed ประกาศดอกเบี้ย (FOMC)', country: 'USD', impact: 'High', cb: 'fed' },
   { date: '2027-09-15T14:00:00-04:00', title: 'Fed ประกาศดอกเบี้ย (FOMC)', country: 'USD', impact: 'High', cb: 'fed' },
   { date: '2027-11-17T14:00:00-05:00', title: 'Fed ประกาศดอกเบี้ย (FOMC)', country: 'USD', impact: 'High', cb: 'fed' },
-  // TODO: กนง. 2027 ยังไม่ได้ใส่ — ตรวจวันจาก bot.or.th (หน้า "การประชุม กนง.") ก่อน ดู docs/ROADMAP.md
+  // กนง. 2027 (ตาราง ธปท. 6 ครั้ง ทุกครั้งเป็นวันพุธ) ประกาศผล 14:00 เวลาไทย · วันอื่นในตาราง เช่น 17 มี.ค. คือรายงานการประชุมฉบับย่อ ไม่ใช่วันประกาศดอกเบี้ย
+  { date: '2027-03-03T14:00:00+07:00', title: 'กนง. ประกาศดอกเบี้ยนโยบาย', country: 'THB', impact: 'High', cb: 'bot' },
+  { date: '2027-04-28T14:00:00+07:00', title: 'กนง. ประกาศดอกเบี้ยนโยบาย', country: 'THB', impact: 'High', cb: 'bot' },
+  { date: '2027-06-23T14:00:00+07:00', title: 'กนง. ประกาศดอกเบี้ยนโยบาย', country: 'THB', impact: 'High', cb: 'bot' },
+  { date: '2027-08-25T14:00:00+07:00', title: 'กนง. ประกาศดอกเบี้ยนโยบาย', country: 'THB', impact: 'High', cb: 'bot' },
+  { date: '2027-10-27T14:00:00+07:00', title: 'กนง. ประกาศดอกเบี้ยนโยบาย', country: 'THB', impact: 'High', cb: 'bot' },
+  { date: '2027-12-22T14:00:00+07:00', title: 'กนง. ประกาศดอกเบี้ยนโยบาย', country: 'THB', impact: 'High', cb: 'bot' },
 ];
 const SG_CAL_HIGH_ONLY = ['EUR', 'CNY', 'JPY', 'GBP'];
 window._sgCalendar = [];
