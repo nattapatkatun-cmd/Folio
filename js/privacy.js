@@ -13,7 +13,7 @@ const PV_MONEY = new RegExp([
   '([฿$€£¥]\\s?)[-−+]?' + PV_NUM,
   '(\\b' + PV_CUR + '\\s?)[-−+]?' + PV_NUM,
   PV_NUM + '(?=\\s?(?:บาท|หุ้น|หน่วย|' + PV_CUR + '\\b))',
-  '\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?'
+  '\\d{1,3}(?:,\\d{3})+(?![\\d,])(?:\\.\\d+)?(?!\\s?รายการ)'
 ].join('|'), 'g');
 function pvMask(s, all) {
   return String(s).replace(all ? /()()\d[\d,]*(?:\.\d+)?/g : PV_MONEY, (m, a, b) => (a || b || '') + PV_DOTS);
@@ -93,7 +93,7 @@ function pvPaint() {
     pvScreen.setAttribute('role', 'dialog'); pvScreen.setAttribute('aria-label', 'Folio ถูกบังไว้');
     // สไตล์อยู่ในนี้ทั้งหมด: ต้องบังได้แม้ css/app.css ยังไม่มาหรือเป็นเวอร์ชันเก่า
     pvScreen.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#F7F1F4;color:#4A3B44;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font-family:system-ui,sans-serif;';
-    pvScreen.innerHTML = '<div style="font-size:44px;">🌸</div><div style="font-size:22px;font-weight:600;">Folio</div>' +
+    pvScreen.innerHTML = '<img src="icons/icon-192.png" alt="" width="72" height="72" style="border-radius:18px;" onerror="this.remove()"><div style="font-size:22px;font-weight:600;">Folio</div>' +
       '<div id="pvLockUi" style="display:none;flex-direction:column;align-items:center;gap:12px;max-width:320px;">' +
       '<button type="button" id="pvUnlockBtn" style="font:inherit;font-size:15px;font-weight:600;min-height:48px;padding:0 26px;border:0;border-radius:99px;background:#C23F60;color:#fff;cursor:pointer;">🔓 ปลดล็อก</button>' +
       '<div id="pvMsg" role="status" style="font-size:13px;line-height:1.6;min-height:21px;"></div>' +
