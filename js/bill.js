@@ -625,8 +625,11 @@ function billRenderList() {
   const rows = (state.transactions || []).filter(match).sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')) || ((b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)));
   if (!rows.length) {
     el.innerHTML = '<div class="empty">' + (q || filtered ? 'ไม่พบรายการที่ตรงกับตัวกรอง' + (isYear ? '' : ' — ลองเปลี่ยนเป็นมุมมองเดือน หรือกด ‹ ดูย้อนหลัง') : 'ยังไม่มีรายการในช่วงนี้ — กด ‹ เพื่อดูย้อนหลัง หรือเริ่มจาก 📷 ถ่ายสลิป หรือ ✍️ กรอกเอง') + '</div>';
+    billRenderDetail([]);
     return;
   }
+  const activeId = (billState.selectedId && rows.some(r => r.id === billState.selectedId)) ? billState.selectedId : rows[0].id;
+  billState.selectedId = activeId;
   let html = '', lastDate = '';
   rows.forEach(t => {
     if (t.date !== lastDate) {
@@ -641,7 +644,8 @@ function billRenderList() {
     const pay = t.payMethod === 'card' || t.category === 'cc_payment' ? '💳 ' + esc(t.card || 'บัตร') : (t.payMethod && t.payMethod !== 'unknown' ? esc(BILL_PAY[t.payMethod] || '') : '');
     const offLabel = t.category === 'refund' ? 'หักจาก ' + billCat(billOffsetCat(t), 'expense').label : '';
     const sub = [esc(offLabel || c.label), pay, t.installmentOf > 1 ? '🗓️ ผ่อน ' + t.installmentNo + '/' + t.installmentOf : '', t.subscriptionId ? '🔁 Subscription' : '', t.time ? esc(t.time) : '', t.subscriptionId || t.source === 'manual' ? '' : esc(BILL_SOURCES[t.source] || ''), t.ref ? 'อ้างอิง ' + esc(String(t.ref).slice(-8)) : ''].filter(Boolean).join(' · ');
-    html += `<div class="bill-row" onclick="billEdit('${esc(t.id)}')">
+    const selCls = t.id === activeId ? ' selected' : '';
+    html += `<div class="bill-row${selCls}" data-bill-id="${esc(t.id)}" onclick="billSelectRow('${esc(t.id)}')">
       <div class="bill-ico" style="background:${c.color}22;">${c.icon}</div>
       <div class="bill-main"><div class="bill-merchant">${esc(t.merchant || c.label)}${t.note ? ' <span style="color:var(--text3);font-weight:400;">· ' + esc(t.note) + '</span>' : ''}</div><div class="bill-sub">${sub}</div></div>
       <div><div class="bill-amt" style="color:${inc ? 'var(--green)' : BILL_NON_SPEND.includes(t.category) ? 'var(--text2)' : 'var(--text)'};">${inc ? '+' : '−'}${billFmt(billAmtThb(t))}</div>
@@ -649,6 +653,56 @@ function billRenderList() {
     </div>`;
   });
   el.innerHTML = html;
+  billRenderDetail(rows);
+}
+
+// Master-Detail บนจอใน Fold 8 / จอกว้าง (≥640px) — จอแคบยังเปิดฟอร์มแก้ไขเหมือนเดิม
+function billSelectRow(id) {
+  billState.selectedId = id;
+  if (!window.matchMedia || !window.matchMedia('(min-width: 640px)').matches) { billEdit(id); return; }
+  document.querySelectorAll('#billList .bill-row').forEach(r => r.classList.toggle('selected', r.dataset.billId === id));
+  const t = (state.transactions || []).find(x => x.id === id);
+  billRenderDetail(t ? [t] : []);
+}
+function billRepeatById(id) {
+  billEdit(id);
+  if (typeof billDraftRepeat === 'function') billDraftRepeat(0);
+}
+function billRenderDetail(rows) {
+  const pane = document.getElementById('billDetailPane');
+  if (!pane) return;
+  const t = rows && rows.length ? (rows.find(r => r.id === billState.selectedId) || rows[0]) : null;
+  if (!t) {
+    pane.innerHTML = '<div class="empty">เลือกรายการทางซ้ายเพื่อดูรายละเอียด</div>';
+    return;
+  }
+  const c = billCat(t.category, t.type);
+  const inc = t.type === 'income';
+  const foreign = t.currency && t.currency !== 'THB';
+  const pay = t.payMethod === 'card' || t.category === 'cc_payment' ? '💳 ' + (t.card || 'บัตร') : (BILL_PAY[t.payMethod] || '—');
+  const d = new Date(t.date + 'T00:00:00');
+  const when = d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' }) + (t.time ? ' · ' + t.time : '');
+  const info = [
+    ['ช่องทางจ่าย', pay],
+    ['วันที่ / เวลา', when],
+    t.category === 'refund' ? ['หักจากหมวด', billCat(billOffsetCat(t), 'expense').label] : null,
+    foreign ? ['สกุลเงิน', t.currency + ' ' + Number(t.amount).toLocaleString() + (t.thbActual ? ' (ยอดจริง ✓)' : ' (ประมาณ)')] : null,
+    t.installmentOf > 1 ? ['ผ่อนชำระ', 'งวด ' + t.installmentNo + '/' + t.installmentOf] : null,
+    t.subscriptionId ? ['รูปแบบ', '🔁 Subscription'] : null,
+    t.source ? ['ที่มา', BILL_SOURCES[t.source] || t.source] : null,
+    t.ref ? ['เลขอ้างอิง', String(t.ref)] : null,
+    t.note ? ['โน้ต', t.note] : null,
+  ].filter(Boolean);
+  pane.innerHTML = `
+    <div class="bd-head"><span class="bd-pill">${c.icon} ${esc(c.label)}</span><span style="font-size:11px;color:var(--text3);">${inc ? 'รายรับ' : 'รายจ่าย'}</span></div>
+    <div class="bd-merchant">${esc(t.merchant || c.label)}</div>
+    <div class="bd-amt" style="color:${inc ? 'var(--green)' : BILL_NON_SPEND.includes(t.category) ? 'var(--text2)' : 'var(--accent-dark)'};">${inc ? '+' : '−'}${billFmt(billAmtThb(t))}</div>
+    <div class="bd-rows">${info.map(([k, v]) => `<div class="bd-row"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('')}</div>
+    <div class="bd-actions">
+      <button class="btn-primary" onclick="billEdit('${esc(t.id)}')">✏️ แก้ไข</button>
+      <button class="btn-ghost" onclick="billRepeatById('${esc(t.id)}')">🔁 บันทึกซ้ำวันนี้</button>
+      <button class="btn-ghost" style="grid-column:1/-1;color:var(--red);" onclick="billDelete('${esc(t.id)}')">🗑️ ลบรายการนี้</button>
+    </div>`;
 }
 
 function billRenderYearTable(el) {
