@@ -1919,17 +1919,6 @@ async function autoFetchNavSheet() {
   await fetchFromNavSheet(false);
 }
 
-function testFirebaseWrite() {
-  if (!window.FB) { showToast('Firebase ยังไม่พร้อม'); return; }
-  showToast('กำลังทดสอบ Firebase...');
-  window.FB.add('_test', { t: Date.now() }).then(ref => {
-    window.FB.del('_test', ref.id);
-    showToast('Firebase ✅ เชื่อมต่อสำเร็จ');
-  }).catch(e => {
-    showToast('Firebase ❌ ' + e.message);
-  });
-}
-
 // rules ผูกกับ UID ของบัญชีที่ล็อกอินอยู่ — คนอื่นที่ล็อกอิน Google ก็เข้าไม่ได้
 function secRules() {
   const u = window.FBAuth && window.FBAuth.user();

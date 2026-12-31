@@ -66,3 +66,11 @@ test('แผนกู้คืน: เขียนเฉพาะที่ต่
   assert.deepEqual(plain(p.rows.transactions), { add: 1, change: 1, same: 1, keep: 1 });
   assert.deepEqual(plain(p.write.map(d => d.col + '/' + d.id)), ['transactions/changed', 'transactions/added', 'subscriptions/s1']);
 });
+
+test('ล้างสำเนาตั้งค่าบัตรครบทุกคีย์ที่ billLoadSettings เขียนลงเครื่อง', () => {
+  const bill = read('js/bill.js'), at = bill.indexOf("get('settings', 'bill')");
+  const keys = [...bill.slice(at, bill.indexOf('\n}\n', at)).matchAll(/setItem\('folio_bill_(\w+)'/g)].map(m => m[1]);
+  assert.ok(keys.length >= 10);
+  const s = env(); vm.runInContext('globalThis.K = BK_BILL_LOCAL', s);
+  assert.deepEqual([...new Set(keys)].sort(), plain(s.K).sort());
+});

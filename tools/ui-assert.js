@@ -1083,7 +1083,7 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       const before = await s.p.evaluate(() => JSON.stringify(window.__fs.docs));
       await pick('{"x":1}'); assert.match(await out(), /ใช้ไฟล์นี้ไม่ได้/);
       // ทำให้ข้อมูลเปลี่ยน: หายไป 420 รายการ แก้ 1 เพิ่มใหม่ 1
-      await s.p.evaluate(() => { const d = window.__fs.docs, u = 'users/nattapat/'; for (let i = 0; i < 420; i++) delete d[u + 'transactions/t' + i]; d[u + 'dca/d1'].amount = 1; d[u + 'dca/new'] = { ticker: 'NEW' }; localStorage.setItem('folio_p10_targets', '{}'); localStorage.setItem('folio_bill_settings_dirty', '1'); window.__fs.log.length = 0; });
+      await s.p.evaluate(() => { const d = window.__fs.docs, u = 'users/nattapat/'; for (let i = 0; i < 420; i++) delete d[u + 'transactions/t' + i]; d[u + 'dca/d1'].amount = 1; d[u + 'dca/new'] = { ticker: 'NEW' }; localStorage.setItem('folio_p10_targets', '{}'); localStorage.setItem('folio_bill_settings_dirty', '1'); localStorage.setItem('folio_bill_statements', '{"new":1}'); window.__fs.log.length = 0; });
       await pick(b.text);
       const rows = await s.p.locator('#bkOut tr').allTextContents();
       assert.ok(rows.some(r => /บิล\/รายการ\s*420\s*0\s*30/.test(r)) && rows.some(r => /DCA\s*0\s*1\s*1/.test(r)), rows.join('|'));
@@ -1095,13 +1095,15 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       assert.match(old.name, /^folio-before-restore-/); assert.equal(JSON.parse(old.text).collections.dca.d1.amount, 1);
       await s.p.waitForFunction(() => /กู้คืนไม่ครบ \(0\/421\)/.test(document.getElementById('bkOut').textContent));
       assert.equal(await s.p.evaluate(() => localStorage.getItem('folio_p10_targets')), '{}');
-      await s.p.evaluate(() => { window.__fs.offline = true; }); await pick(b.text); assert.match(await out(), /ต่ออินเทอร์เน็ต/); await s.p.evaluate(() => { window.__fs.offline = false; });
+      await s.p.evaluate(() => { window.__fs.offline = true; });
+      assert.match(await s.p.evaluate(() => FB.writeDocs([{ col: 'dca', id: 'd1', data: {} }], null, 50).catch(e => e.message)), /อาจบันทึกเอง/);
+      await pick(b.text); assert.match(await out(), /ต่ออินเทอร์เน็ต/); await s.p.evaluate(() => { window.__fs.offline = false; });
       await pick(b.text); await grab(() => backupRestore());
       await s.p.waitForFunction(() => /กู้คืนแล้ว/.test(document.getElementById('bkOut').textContent));
-      const st = await s.p.evaluate(() => ({ docs: window.__fs.docs, t: localStorage.getItem('folio_p10_targets'), dirty: localStorage.getItem('folio_bill_settings_dirty'), batches: window.__fs.log.filter(l => l.op.startsWith('batch')).map(l => l.op) }));
+      const st = await s.p.evaluate(() => ({ docs: window.__fs.docs, t: localStorage.getItem('folio_p10_targets'), dirty: localStorage.getItem('folio_bill_settings_dirty'), stmt: localStorage.getItem('folio_bill_statements'), batches: window.__fs.log.filter(l => l.op.startsWith('batch')).map(l => l.op) }));
       assert.deepEqual(st.docs[base + 'dca/new'], { ticker: 'NEW' }); delete st.docs[base + 'dca/new'];
-      assert.deepEqual(st.docs, JSON.parse(before)); assert.equal(st.t, '{"us":40}'); assert.equal(st.dirty, null);
-      assert.deepEqual(st.batches, ['batch 400', 'batch 400', 'batch 21']);
+      assert.deepEqual(st.docs, JSON.parse(before)); assert.equal(st.t, '{"us":40}'); assert.equal(st.dirty, null); assert.equal(st.stmt, null);
+      assert.deepEqual(st.batches, ['batch 400', 'batch 1', 'batch 400', 'batch 21']);
       await s.p.waitForNavigation(); // เปิดแอปใหม่เอง
       passed++; console.log('PASS แอปเฟส 2: สำรองและกู้คืนครบ ไม่มีความลับ ไม่ลบของที่ไม่มีในไฟล์');
     } catch (e) { failed++; console.log('FAIL แอปเฟส 2', e.message.split('\n').slice(0, 6).join(' ')); }

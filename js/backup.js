@@ -10,6 +10,8 @@ const BK_COLS = { holdings: 'หลักทรัพย์ในพอร์ต
 const bkSkip = (col, id) => col === 'settings' && id === 'urls';
 // ค่าที่อยู่เฉพาะในเครื่อง ไม่มีใน Firestore · ไม่มี API key และ cache
 const bkLocalOk = k => ['folio_p10_targets', 'folio_p10_fund_targets', 'folio_bmCustomTickers', 'folio_peak_value'].includes(k) || /^folio_yoy_snapshot_\d{4}$/.test(k);
+// สำเนาในเครื่องของ settings/bill (คีย์ folio_bill_* ที่ billLoadSettings เขียน)
+const BK_BILL_LOCAL = ['owner', 'cards', 'fx_fee', 'card_fees', 'card_profiles', 'card_last4', 'rw_mode2', 'rw_milebaht', 'statements', 'custom_cats'];
 
 const bkIsObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 function bkEncode(v) {
@@ -156,6 +158,8 @@ function backupRestore() {
       bkSay('กำลังกู้คืน 0/' + total + ' — อย่าเพิ่งปิดหน้านี้');
       await FB.writeDocs(write.map(d => ({ col: d.col, id: d.id, data: bkDecode(d.data, FB.ts) })), n => { done = n; bkSay('กำลังกู้คืน ' + n + '/' + total + ' — อย่าเพิ่งปิดหน้านี้'); });
       Object.entries(parsed.local).forEach(([k, v]) => localStorage.setItem(k, v));
+      // billLoadSettings เขียนเฉพาะฟิลด์ที่มีในเอกสาร → ล้างของเดิมก่อน ไม่งั้นค่าที่ไฟล์เก่าไม่มีจะค้างและถูกส่งขึ้นไปทับทีหลัง
+      if (parsed.docs.some(d => d.col === 'settings' && d.id === 'bill')) BK_BILL_LOCAL.forEach(k => localStorage.removeItem('folio_bill_' + k));
       localStorage.removeItem('folio_bill_settings_dirty'); // ให้เปิดใหม่แล้วดึงตั้งค่าบัตรจากที่กู้คืน ไม่ใช่ส่งของเก่าในเครื่องขึ้นไปทับ
       bkSay('✅ กู้คืนแล้ว ' + total.toLocaleString() + ' รายการ กำลังเปิดแอปใหม่...', true);
       setTimeout(() => location.reload(), 1500);
