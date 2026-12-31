@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Settings" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:colorAccent">#D95070</item>
+    </style>
+    <style name="Review" parent="@android:style/Theme.Translucent.NoTitleBar" />
+    <color name="page">#FFF7F9</color>
+    <color name="widget_back">#FFFFFF</color>
+    <color name="widget_text">#2B1D22</color>
+    <color name="widget_soft">#7A646B</color>
+    <color name="widget_chip">#FCE8EE</color>
+    <color name="widget_accent">#B93455</color>
+    <color name="widget_gain">#1B7F4B</color>
+    <color name="widget_loss">#C62828</color>
+</resources>

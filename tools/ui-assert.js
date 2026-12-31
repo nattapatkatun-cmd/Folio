@@ -984,6 +984,25 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     } catch (e) { failed++; console.log('FAIL เฟส4: Share Target', e.message.split('\n')[0]); }
     await s.b.close();
   }
+  // ลิงก์จากแอป Android (#go=...) ทั้งตอนเปิดใหม่และตอนแอปเปิดค้างอยู่
+  {
+    const s = await lib.open(null, '#go=bill-add');
+    const on = id => s.p.evaluate(i => document.getElementById(i).classList.contains('active'), id);
+    try {
+      assert.equal(await on('page-bills'), true);
+      assert.equal(await s.p.evaluate(() => document.getElementById('billAddModal').classList.contains('open')), true);
+      assert.equal(await s.p.evaluate(() => location.hash), '');
+      await s.p.evaluate(() => { closeModal('billAddModal'); state.dcaSchedules = [{ id: 'd1', ticker: 'VOO', amount: 5000, freq: 'รายเดือน', nextISO: todayISO() }]; renderDCA(); location.hash = '#go=dca'; });
+      await s.p.waitForTimeout(400);
+      assert.equal(await on('page-overview'), true);
+      assert.equal(await s.p.evaluate(() => { const r = document.getElementById('dcaPlanList').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), true);
+      await s.p.evaluate(() => { showPage('bills'); location.hash = '#go=constructor'; }); await s.p.waitForTimeout(200);
+      assert.equal(await on('page-bills'), true);
+      passed++; console.log('PASS แอป Android: ลิงก์ #go= เปิดเพิ่มบิล/แผน DCA และไม่สนชื่อที่ไม่รู้จัก');
+    } catch (e) { failed++; console.log('FAIL แอป Android: ลิงก์ #go=', e.message.split('\n')[0]); }
+    errors.push(...s.errors);
+    await s.b.close();
+  }
   if (errors.length) { failed++; console.log('FAIL: มี JS error ' + errors.length + ' รายการ'); }
   console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL ${passed} PASSED`);
   process.exit(failed ? 1 : 0);
