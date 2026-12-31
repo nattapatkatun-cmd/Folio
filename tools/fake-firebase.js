@@ -10,7 +10,7 @@ const colOf = p => p.slice(0, p.lastIndexOf('/'));
 const snapOf = path => { const d = S.docs[path]; return { id: path.slice(path.lastIndexOf('/') + 1), exists: () => !!d, data: () => d && JSON.parse(JSON.stringify(d)) }; };
 const colSnap = col => { const docs = Object.keys(S.docs).filter(p => colOf(p) === col).map(snapOf); return { docs }; };
 const notify = col => (S.listeners[col] || []).forEach(cb => cb(colSnap(col)));
-const stamp = o => JSON.parse(JSON.stringify(o, (k, v) => (v && v.__ts ? { seconds: Math.floor(Date.now() / 1000) } : v)));
+const stamp = o => JSON.parse(JSON.stringify(o, (k, v) => (v && v.__ts ? { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 } : v)));
 const ack = (op, path) => {
   S.log.push({ op, path, offline: !!S.offline });
   if (S.offline) return new Promise(() => {});                                   // ไม่เคย resolve
@@ -32,6 +32,13 @@ export const updateDoc = (ref, data) => { if (!S.docs[ref.path]) return Promise.
 export const deleteDoc = ref => { delete S.docs[ref.path]; notify(colOf(ref.path)); return ack('delete', ref.path); };
 export const getDoc = ref => S.offline && !S.docs[ref.path] ? Promise.reject(Object.assign(new Error('offline'), { code: 'unavailable' })) : Promise.resolve(snapOf(ref.path));
 export const getDocFromCache = ref => S.docs[ref.path] ? Promise.resolve(snapOf(ref.path)) : Promise.reject(new Error('not in cache'));
+export class Timestamp { constructor(s, n) { this.seconds = s; this.nanoseconds = n; } }
+export const getDocsFromServer = c => S.offline ? Promise.reject(Object.assign(new Error('offline'), { code: 'unavailable' })) : Promise.resolve(colSnap(c.path));
+export const writeBatch = () => { const w = []; return { set: (ref, data) => w.push([ref, data]), commit: () => {
+  if (w.length > 500) return Promise.reject(new Error('batch เกิน 500'));
+  const p = ack('batch ' + w.length, w[0][0].path);
+  return p.then(() => { w.forEach(([r, d]) => { S.docs[r.path] = stamp(d); }); [...new Set(w.map(([r]) => colOf(r.path)))].forEach(notify); });
+} }; };
 export const getDocs = c => Promise.resolve(colSnap(c.path));
 export const onSnapshot = (c, cb) => { (S.listeners[c.path] = S.listeners[c.path] || []).push(cb); setTimeout(() => cb(colSnap(c.path)), 0); return () => {}; };
 `;

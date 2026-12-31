@@ -16,8 +16,8 @@ test('index.html: ไม่มี <script>/<style> แบบฝังเหล�
   assert.deepEqual(inline.map(a => a.trim()), ['type="module"']);
   assert.ok(!/<style\b/.test(html), 'CSS ต้องอยู่ใน css/app.css');
 });
-test('ลำดับโหลด: bill-core → portfolio → (Chart.js) → advisor → rewards → bill → signals → ai', () => {
-  assert.deepEqual(localSrc, ['js/bill-core.js', 'js/portfolio.js', 'js/advisor.js', 'js/rewards.js', 'js/bill.js', 'js/signals.js', 'js/ai.js']);
+test('ลำดับโหลด: bill-core → portfolio → (Chart.js) → advisor → rewards → bill → signals → ai → backup', () => {
+  assert.deepEqual(localSrc, ['js/bill-core.js', 'js/portfolio.js', 'js/advisor.js', 'js/rewards.js', 'js/bill.js', 'js/signals.js', 'js/ai.js', 'js/backup.js']);
   const idx = s => html.indexOf(s);
   assert.ok(idx('js/portfolio.js') < idx('Chart.js/4.4.1') && idx('Chart.js/4.4.1') < idx('js/advisor.js'), 'Chart.js ต้องอยู่ระหว่าง portfolio และ advisor เหมือนเดิม');
 });

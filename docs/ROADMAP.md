@@ -202,8 +202,8 @@
 - **1 ล็อกข้อมูล:**
   - [x] โค้ด: การ์ด "🔒 ล็อกข้อมูล" ใน ⚙️ ให้ rules ที่ใส่ UID แล้ว (`secRules`) และตรวจผลจริงได้ · Apps Script ตรวจรหัสลับ `token` ทุกคำขอ · รหัสอยู่ที่ `settings/urls.SHEET_KEY` (คีย์ใหม่) จึงออกให้หลัง Firestore ปฏิเสธคนไม่ล็อกอินและเจ้าของยืนยันว่า rules ผูก UID แล้วเท่านั้น (ตรวจ 2026-12-31: คนไม่ล็อกอินได้ 403 แล้ว และเจ้าของเปิด Console ยืนยันแล้วว่า rules ผูก UID) · แอปและวิดเจ็ตแนบรหัสผ่าน `sheetRequestUrl` / `Portfolio.kt`
   - ⚠️ สคริปต์จริงของเจ้าของ (Portfolio NAV Tracker v6.2) มีส่วนดึง NAV, trigger, snapshot, alert ที่เทมเพลตในแอปไม่มี — **ห้ามให้วางเทมเพลตทับ** การ์ดจึงให้เปลี่ยนแค่ `API_TOKEN` และ `ENFORCE_TOKEN` (พารามิเตอร์ชื่อ `token`)
-  - [ ] เจ้าของ: ข้อ 1 ในการ์ดนั้น (Firestore) เสร็จแล้ว เหลือข้อ 2 (Sheet) ให้ผลตรวจเป็น ✅ (แทนขั้นตอน "ส่ง UID ให้ agent" ในเฟส 7) และ Archive deployment เก่าของ Apps Script ทุกตัวที่ไม่ใช้ รวมถึงสอง URL ค่าเริ่มต้นใน `js/portfolio.js` (`SHEETS_URL`, `NAV_SHEET_DEFAULT`) ถ้าไม่ได้ใช้
-- [ ] **2** Backup/Restore JSON (ห้ามใส่ `SHEET_KEY` ในไฟล์สำรอง)
+  - [x] เจ้าของ: ล็อก Firestore (rules ผูก UID) และ Sheet แล้ว ปุ่มตรวจ Sheet ขึ้น ✅ (2026-12-31) · ยังไม่ยืนยันว่า Archive deployment เก่าของ Apps Script ที่ไม่ใช้แล้ว รวมถึงสอง URL ค่าเริ่มต้นใน `js/portfolio.js` (`SHEETS_URL`, `NAV_SHEET_DEFAULT`)
+- [x] **2** Backup/Restore JSON (`js/backup.js`, ⚙️ → 💾) · ครบทุก collection + ค่าที่อยู่เฉพาะในเครื่อง (เป้าสัดส่วน, baseline ปี, จุดสูงสุด) · ไม่มี `settings/urls`, `SHEET_KEY`, API key และไม่รับจากไฟล์ · กู้คืน = เพิ่ม/เขียนทับตาม id ไม่ลบของที่ไม่มีในไฟล์ และดาวน์โหลดของปัจจุบันก่อนเสมอ · เพิ่ม collection ใหม่ต้องเพิ่มใน `BK_COLS` (มีเทสต์จับ) · ยังไม่ได้ลองกับ Firestore จริง
 - [ ] **3** ล็อกแอป, ซ่อนยอด, เบลอหน้าจอ
 - [ ] **4** ย้าย API key ไป Worker โดยตรวจ Firebase ID Token
 - [ ] **5** เตือนบัตร/Subscription บนเครื่อง, ทางลัดสแกนสลิป
