@@ -17,29 +17,42 @@ function cfDates(start, months, after, to) {
     if (d > after) out.push(d);
   }
 }
-// เฉลี่ยเดือนที่จบแล้ว (ไม่เกิน 3 เดือน เฉพาะเดือนที่มีรายจ่าย) · everyday = ไม่รวมงวดผ่อนและ Subscription เพราะสองอย่างนี้มีวันของตัวเอง
+// เฉลี่ยเดือนที่จบแล้ว (ไม่เกิน 3 เดือน เฉพาะเดือนที่มีรายจ่าย) · งวดผ่อนแยกจากค่าใช้จ่ายทั่วไป
+// ไม่รวม Subscription เพราะคิดจากรายการที่สมัครอยู่โดยตรง รายปีจึงไม่ไปกองในเดือนที่ตัด · byCard = ส่วนของค่าใช้จ่ายทั่วไปที่รูดบัตรแต่ละใบ
 function cfAverage(txs, today, essential) {
-  const rows = [];
+  const sum = { everyday: 0, inst: 0, essential: 0 }, byCard = {};
+  let months = 0;
   for (let i = 1; i <= 3; i++) {
-    const ym = billAddMonths(today.slice(0, 7), -i), all = billTotals(t => billInPeriod(t, ym), txs);
-    if (!(all.consumption > 0)) continue;
-    const day = billTotals(t => billInPeriod(t, ym) && !t.installmentId && !t.subscriptionId, txs);
-    rows.push({ all: all.consumption, everyday: Math.max(0, day.consumption), essential: essential.reduce((s, k) => s + Math.max(0, all.byCat[k] || 0), 0) });
+    const ym = billAddMonths(today.slice(0, 7), -i), inM = t => billInPeriod(t, ym);
+    if (!(billTotals(inM, txs).consumption > 0)) continue;
+    months++;
+    const day = billTotals(t => inM(t) && !t.installmentId && !t.subscriptionId, txs), inst = billTotals(t => inM(t) && !!t.installmentId, txs);
+    sum.everyday += Math.max(0, day.consumption);
+    sum.inst += Math.max(0, inst.consumption);
+    essential.forEach(k => { sum.essential += Math.max(0, day.byCat[k] || 0) + Math.max(0, inst.byCat[k] || 0); });
+    Object.keys(day.cards).forEach(c => { if (day.cards[c].spent) byCard[c] = (byCard[c] || 0) + day.cards[c].spent; });
   }
-  const avg = k => rows.length ? rows.reduce((s, r) => s + r[k], 0) / rows.length : 0;
-  return { months: rows.length, all: avg('all'), everyday: avg('everyday'), essential: avg('essential') };
+  const avg = v => (months ? v / months : 0);
+  return { months, everyday: avg(sum.everyday), inst: avg(sum.inst), essential: avg(sum.essential), byCard: Object.fromEntries(Object.entries(byCard).map(([c, v]) => [c, avg(v)])) };
 }
 
 // x = { today, rows (จาก nwCalc), txs, cards: [{ card, stmtDay, dueDay }], subs, dca: [{ name, amount, date }], items, cfg }
 // ยอดเริ่ม = สิ้นวันนี้ → นับเฉพาะรายการหลังวันนี้ ยกเว้นหนี้บัตรและ DCA ที่ยังค้างอยู่ ซึ่งนับเป็นวันนี้
 function cfCalc(x) {
   const today = x.today, end = billIsoAdd(today, CF_DAYS), cfg = { ...CF_DEFAULTS, ...x.cfg }, events = [], undated = [];
-  const add = (date, kind, name, amount, late) => { if (amount && date <= end) events.push({ date: date < today ? today : date, kind, name, amount: nwRound(amount), late: !!late }); };
+  const add = (date, kind, name, amount, late, est) => { if (amount && date <= end) events.push({ date: date < today ? today : date, kind, name, amount: nwRound(amount), late: !!late, est: nwRound(est || 0) }); };
   const cash = x.rows.filter(r => r.kind === 'cash' || r.kind === 'savings'), start = nwRound(cash.reduce((s, r) => s + r.value, 0));
+  const avg = cfAverage(x.txs, today, cfg.essential), everyday = cfg.spend > 0 ? cfg.spend : avg.everyday, perDay = everyday * 12 / 365;
+  // ส่วนที่รูดบัตรตามสัดส่วนเดิมไปออกวันครบกำหนดของบัตร ไม่งั้นเดือนแรกโดนหักทั้งบิลเก่าและยอดที่ยังไม่ถึงกำหนด
+  const ownCards = x.cards.filter(c => c.stmtDay && c.dueDay), cardSum = ownCards.reduce((s, c) => s + (avg.byCard[c.card] || 0), 0), base = Math.max(avg.everyday, cardSum);
+  const cardDay = name => (base > 0 ? perDay * (avg.byCard[name] || 0) / base : 0), cashDay = base > 0 ? perDay * (1 - cardSum / base) : perDay;
   const subs = [];
+  let subMonthly = 0, subEssential = 0;
   x.subs.forEach(s => {
     if (!s.active || !/^\d{4}-\d{2}-\d{2}$/.test(s.startDate || '')) return;
     const amount = Number(s.amountThb) || (Number(s.amount) || 0) * (Number(s.fxToThb) || 1);
+    subMonthly += amount / billSubStep(s.cycle);
+    if (cfg.essential.includes(s.category)) subEssential += amount / billSubStep(s.cycle);
     cfDates(s.startDate, billSubStep(s.cycle), today, end).forEach(date => subs.push({ date, name: s.name || 'Subscription', amount, card: s.payMethod === 'card' ? (s.card || '').trim() : '' }));
   });
   // บัตร: เงินออกวันครบกำหนดของรอบ ไม่ใช่วันที่รูด
@@ -57,7 +70,8 @@ function cfCalc(x) {
       if (pay > end) break;
       const from = first ? billIsoAdd(today, 1) : cyc.start;
       const sum = (first ? open : 0) + nwCardSpend(x.txs, c.card, from, cyc.end) + subs.filter(s => s.card === c.card && s.date >= from && s.date <= cyc.end).reduce((a, s) => a + s.amount, 0);
-      if (sum > 0) add(pay, 'card', c.card, -sum);
+      const est = cardDay(c.card) * (nwDays(from, cyc.end) + 1);
+      if (sum + est > 0) add(pay, 'card', c.card, -(Math.max(0, sum) + est), false, est);
     }
   });
   x.rows.filter(r => r.kind === 'card' && !known.has(r.card) && r.value !== 0).forEach(r => undated.push(r.card));
@@ -75,12 +89,11 @@ function cfCalc(x) {
   });
   events.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
 
-  const avg = cfAverage(x.txs, today, cfg.essential), everyday = cfg.spend > 0 ? cfg.spend : avg.everyday, perDay = everyday * 12 / 365;
   const points = [];
   let bal = start, i = 0;
   for (let n = 0; n <= CF_DAYS; n++) {
     const date = billIsoAdd(today, n);
-    if (n) bal -= perDay;
+    if (n) bal -= cashDay;
     while (i < events.length && events[i].date === date) bal += events[i++].amount;
     points.push({ date, bal: nwRound(bal) });
   }
@@ -90,19 +103,19 @@ function cfCalc(x) {
   // เงินสำรอง: หักหนี้บัตรก่อน เพราะต้องจ่ายไม่ว่ารายได้จะหยุดหรือไม่
   const funds = nwRound(start + (cfg.fixed ? x.rows.filter(r => r.kind === 'fixed').reduce((s, r) => s + r.value, 0) : 0));
   const cardDebt = nwRound(x.rows.filter(r => r.kind === 'card' && r.value !== null).reduce((s, r) => s + r.value, 0)), net = Math.max(0, nwRound(funds - cardDebt));
-  // ยังไม่มีเดือนที่จบ → ใช้งวดผ่อนและ Subscription ที่จะถึงแทนค่าเฉลี่ยของสองอย่างนี้
-  const fixedCost = avg.months ? avg.all - avg.everyday
-    : (subs.reduce((s, o) => s + o.amount, 0) + x.txs.filter(t => t.installmentId && t.type === 'expense' && t.date > today && t.date <= end).reduce((s, t) => s + billAmtThb(t), 0)) / 3;
-  const monthly = nwRound(everyday + fixedCost), essential = nwRound(avg.essential);
+  // ยังไม่มีเดือนที่จบ → ใช้งวดผ่อนที่จะถึงแทนค่าเฉลี่ย
+  const inst = avg.months ? avg.inst
+    : x.txs.filter(t => t.installmentId && t.type === 'expense' && t.date > today && t.date <= end).reduce((s, t) => s + billAmtThb(t), 0) / 3;
+  const monthly = nwRound(everyday + inst + subMonthly), essential = Math.min(monthly, nwRound(avg.essential + subEssential));
   return {
-    hasCash: cash.length > 0, hasIncome: events.some(e => e.kind === 'in'), start, points, events, min, neg, undated, avgMonths: avg.months, everyday: nwRound(everyday), autoSpend: nwRound(avg.everyday),
+    hasCash: cash.length > 0, hasIncome: events.some(e => e.kind === 'in'), start, points, events, min, neg, undated, avgMonths: avg.months, onCard: cardSum > 0, everyday: nwRound(everyday), autoSpend: nwRound(avg.everyday),
     oldest: stale && nwDays(stale, today) > CF_STALE_DAYS ? stale : '', cfg,
     fund: { funds, cardDebt, net, monthly, essential, months: monthly > 0 ? net / monthly : null, monthsEssential: essential > 0 ? net / essential : null, target: cfg.target, goal: nwRound(cfg.target * monthly), short: Math.max(0, nwRound(cfg.target * monthly - net)) }
   };
 }
 
 // ─── ต่อกับข้อมูลในแอป ───
-const cfState = { items: [], itemsLoaded: false, cfg: {}, cfgLoaded: false, chart: null, form: null };
+const cfState = { items: [], itemsLoaded: false, cfg: {}, cfgLoaded: false, cfgLoading: false, chart: null, form: null };
 // DCA: รอบที่เลยกำหนดและยังไม่กดซื้อนับครั้งเดียว แล้วต่อด้วยรอบถัดไปตามความถี่
 function cfDca(today) {
   const end = billIsoAdd(today, CF_DAYS), out = [];
@@ -125,9 +138,10 @@ function cfNow() {
 }
 function cfOnItems(docs) { cfState.items = docs; cfState.itemsLoaded = true; cfLoadCfg(); renderAlerts(); }
 async function cfLoadCfg() {
-  if (cfState.cfgLoaded || !window.FB) return;
-  cfState.cfgLoaded = true;
-  try { const d = await window.FB.get('settings', 'cashflow'); if (d) { cfSetCfg(d); renderAlerts(); } } catch (e) { cfState.cfgLoaded = false; console.warn('cashflow settings', e); }
+  if (cfState.cfgLoaded || cfState.cfgLoading || !window.FB) return;
+  cfState.cfgLoading = true;
+  try { const d = await window.FB.get('settings', 'cashflow'); if (d) cfSetCfg(d); cfState.cfgLoaded = true; renderAlerts(); } catch (e) { console.warn('cashflow settings', e); }
+  cfState.cfgLoading = false;
 }
 function cfSetCfg(d) {
   const c = cfState.cfg;
@@ -140,7 +154,7 @@ function cfSetCfg(d) {
 function cfSave(patch) { cfSetCfg(patch); if (window.FB) window.FB.setDoc('settings', 'cashflow', patch); renderAlerts(); }
 // เตือนเมื่อมีทั้งยอดเงินและรายรับแล้วเท่านั้น ไม่งั้นติดลบเสมอเพราะข้อมูลไม่ครบ
 function cfAlert() {
-  if (window.FB && !(cfState.itemsLoaded && nwState.itemsLoaded && window._billTxLoaded && window._billSettingsLoaded)) return null;
+  if (window.FB && !(cfState.itemsLoaded && cfState.cfgLoaded && nwState.itemsLoaded && window._billTxLoaded && window._billSettingsLoaded)) return null;
   const c = cfNow();
   if (!c.hasCash || !c.hasIncome || !c.neg) return null;
   const days = nwDays(todayISO(), c.neg.date);
@@ -165,7 +179,7 @@ function cfRow(icon, name, sub, amount, open) {
   return `<${tag} class="nw-row" ${open ? `type="button" onclick="${open}"` : ''}><span class="nw-ic">${icon}</span><span class="nw-main"><b>${esc(name)}</b><small>${sub}</small></span><strong class="${amount > 0 ? 'cf-pos' : ''}">${(amount > 0 ? '+' : '−') + billFmt0(Math.abs(amount))}</strong></${tag}>`;
 }
 function cfPaintBody(c) {
-  const f = c.fund, ev = e => cfRow(CF_ICON[e.kind], e.name, nwDate(e.date) + (e.late ? ' <em>' + (e.kind === 'card' ? 'เลยกำหนด ถ้าจ่ายแล้วให้บันทึกจ่ายบิลบัตร' : 'เลยกำหนด') + '</em>' : ''), e.amount);
+  const f = c.fund, ev = e => cfRow(CF_ICON[e.kind], e.name, nwDate(e.date) + (e.late ? ' <em>' + (e.kind === 'card' ? 'เลยกำหนด ถ้าจ่ายแล้วให้บันทึกจ่ายบิลบัตร' : 'เลยกำหนด') + '</em>' : '') + (e.est ? ' · รวมยอดที่คาดว่าจะรูดอีก ' + billFmt0(e.est) : ''), e.amount);
   const pct = f.goal > 0 ? Math.min(100, Math.round(f.net / f.goal * 100)) : 0;
   const warn = [
     c.hasIncome ? '' : 'ยังไม่มีรายรับใน ' + CF_DAYS + ' วันนี้ กราฟจึงมีแต่เงินออก เพิ่มเงินเดือนก่อน',
@@ -175,7 +189,8 @@ function cfPaintBody(c) {
   ].filter(Boolean).map(t => `<div class="cf-warn">⚠️ ${t}</div>`).join('');
   cfEl('top').innerHTML = c.hasCash
     ? `<div class="nw-net"><small>ต่ำสุดวันที่ ${nwDate(c.min.date)}</small><span class="${c.min.bal < 0 ? 'cf-neg' : ''}">${nwMoney(c.min.bal)}</span></div>
-      <div class="ovc-n">เริ่มจาก ${billFmt0(c.start)} · อีก ${CF_DAYS} วันเหลือ ${nwMoney(c.points[CF_DAYS].bal)}${c.neg ? ' · <span class="cf-neg">เริ่มติดลบ ' + nwDate(c.neg.date) + '</span>' : ''}</div>${warn}`
+      <div class="ovc-n">เริ่มจาก ${billFmt0(c.start)} · อีก ${CF_DAYS} วันเหลือ ${nwMoney(c.points[CF_DAYS].bal)}${c.neg ? ' · <span class="cf-neg">เริ่มติดลบ ' + nwDate(c.neg.date) + '</span>' : ''}</div>
+      <div class="ovc-n">ใช้ยอดที่กรอกไว้ ไม่หักบิลที่จดเพิ่มทีหลัง ถ้าเพิ่งใช้เงินก้อนใหญ่ให้อัปเดตยอดก่อน</div>${warn}`
     : '<div class="empty">ใส่ยอดเงินสดหรือออมทรัพย์ เพื่อใช้เป็นยอดเริ่มต้น<br><button type="button" class="btn-primary" style="margin-top:10px;min-height:44px;" onclick="nwOpenItem(\'\', \'savings\')">+ ใส่ยอดเงิน</button></div>';
   cfEl('fund').innerHTML = `<div class="nw-net"><small>อยู่ได้ถ้ารายได้หยุด</small><span>${cfMonths(f.months)}</span></div>
     <div class="cf-bar"><i style="width:${pct}%"></i></div>
@@ -187,7 +202,7 @@ function cfPaintBody(c) {
     CF_REPEAT[i.repeat] + ' · ' + (i.repeat === 'monthly' ? 'วันที่ ' + Number(String(i.date).slice(8, 10)) : nwDate(i.date)) + (i.repeat === 'once' && i.date <= todayISO() ? ' <em>ผ่านไปแล้ว</em>' : ''),
     (i.type === 'in' ? 1 : -1) * i.amount, `cfOpenItem(${esc(JSON.stringify(i.id))})`)).join('') || '<div class="empty">เริ่มจากเพิ่มเงินเดือน แล้วใส่รายการใหญ่ที่รู้ล่วงหน้า เช่น โบนัส เบี้ยประกัน ค่าเทอม</div>';
   const opened = (cfEl('events').querySelector('details') || {}).open;
-  cfEl('events').innerHTML = `<div class="nw-row"><span class="nw-ic">🛒</span><span class="nw-main"><b>ค่าใช้จ่ายทั่วไป</b><small>${c.cfg.spend > 0 ? 'ยอดที่กรอกเอง' : c.avgMonths ? 'เฉลี่ย ' + c.avgMonths + ' เดือนที่จบแล้ว ไม่รวมผ่อนและ Subscription' : 'ยังไม่มีข้อมูล'} · เฉลี่ยลงทุกวัน</small></span><strong>−${billFmt0(c.everyday)}/ด.</strong></div>`
+  cfEl('events').innerHTML = `<div class="nw-row"><span class="nw-ic">🛒</span><span class="nw-main"><b>ค่าใช้จ่ายทั่วไป</b><small>${c.cfg.spend > 0 ? 'ยอดที่กรอกเอง' : c.avgMonths ? 'เฉลี่ย ' + c.avgMonths + ' เดือนที่จบแล้ว ไม่รวมผ่อนและ Subscription' : 'ยังไม่มีข้อมูล'} · ${c.onCard ? 'ส่วนที่รูดบัตรรวมในบิลบัตร ที่เหลือเฉลี่ยลงทุกวัน' : 'เฉลี่ยลงทุกวัน'}</small></span><strong>−${billFmt0(c.everyday)}/ด.</strong></div>`
     + c.events.slice(0, 6).map(ev).join('') + (c.events.length > 6 ? `<details ${opened ? 'open' : ''}><summary class="cf-more">ดูอีก ${c.events.length - 6} รายการ</summary>${c.events.slice(6).map(ev).join('')}</details>` : '');
   cfPaintCfg(c);
   cfDrawChart(c);
