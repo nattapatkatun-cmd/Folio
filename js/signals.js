@@ -369,7 +369,7 @@ function sgProjCache() { try { return JSON.parse(localStorage.getItem('folio_sgP
 const SG_SEC_REFUSED = 'ก.ล.ต. ไม่รับ SEC_KEY นี้ (401/403)';
 async function sgResolveFund(name) {
   const cache = sgProjCache(); const k = sgNorm(name);
-  if (cache[k]) return cache[k];
+  if (cache[k] && Array.isArray(cache[k].classes)) return cache[k]; // ของเก่าไม่มี classes (อาจเป็นกองผิดตัว) → ค้นใหม่
   // ลองชื่อเต็มก่อน แล้วค่อยตัดคลาสท้ายชื่อ เช่น "(A)", "-A", "-SSF"
   // ตัดเฉพาะเมื่อส่วนที่เหลือยังเป็นชื่อกอง (มี "-" หรือยาว ≥ 5 ตัว) — เดิม "K-ATECH" ถูกตัดเหลือ "K" แล้วไปค้นทั้ง บลจ.
   const base = name.trim(), noParen = base.replace(/\s*\([^)]*\)\s*$/, '');
@@ -381,18 +381,36 @@ async function sgResolveFund(name) {
     if (d.error) {
       if (/SEC_KEY|Worker|หมดเวลา/.test(d.error)) return { error: d.error };
       lastErr = sgSecErr(d);
-      // key ใช้ไม่ได้/ไม่ได้ subscribe → ชื่ออื่นก็ไม่ผ่าน ไม่ต้องลองต่อ
-      if (d.status === 401 || d.status === 403 || /\b40[13]\b/.test(d.v2 || '')) { console.warn('SEC', lastErr); return { error: SG_SEC_REFUSED, refused: true }; }
+      // V2 ไม่รับ key → ชื่ออื่นก็ไม่ผ่าน ไม่ต้องลองต่อ
+      // ดู V2 เป็นหลัก: d.status เป็นของ V1 (API เก่า) ซึ่งตอบ 401 กับ key ใหม่ได้ ทั้งที่ V2 แค่ไม่รู้จักชื่อที่มีคลาสต่อท้าย
+      if (d.v2 ? /^HTTP 40[13]\b/.test(d.v2) : d.status === 401 || d.status === 403) { console.warn('SEC', lastErr); return { error: SG_SEC_REFUSED, refused: true }; }
       continue;
     }
     const funds = d.funds || [];
     if (!funds.length) continue;
-    const exact = funds.find(f => sgNorm(f.abbr) === sgNorm(q)) || funds.find(f => sgNorm(f.abbr) === k) || funds[0];
-    const res = { proj_id: exact.proj_id, abbr: exact.abbr, name: exact.name };
+    const same = (x, y) => sgClsKey(x) === sgClsKey(y);
+    // ชื่อไม่ตรงเลยและผลค้นมีหลายกอง → ไม่เดา (เดิมหยิบกองแรก ได้ NAV ของกองอื่น)
+    const exact = funds.find(f => same(f.cls, name)) || funds.find(f => same(f.abbr, name)) || funds.find(f => same(f.abbr, q)) ||
+      (funds.every(f => f.proj_id === funds[0].proj_id) ? funds[0] : null);
+    if (!exact) continue;
+    const classes = funds.filter(f => f.proj_id === exact.proj_id && f.cls).map(f => f.cls).filter((v, i, a) => a.indexOf(v) === i);
+    const res = { proj_id: exact.proj_id, abbr: exact.abbr, name: exact.name, classes, full: q === base };
     cache[k] = res; localStorage.setItem('folio_sgProj', JSON.stringify(cache));
     return res;
   }
   return { error: 'หา proj_id ของ "' + name + '" ไม่เจอใน SEC' + (lastErr ? ' (' + lastErr + ')' : '') };
+}
+function sgClsKey(s) { return sgNorm(s).replace(/-/g, ''); }
+// เลือกคลาสที่ตรงกับชื่อกองที่ถือ — ไม่ตรง = null (ห้ามใช้ NAV ของคลาสอื่นแทน)
+// SEC อาจให้ชื่อเต็ม "K-US500X-A(A)" หรือเฉพาะคลาส "A(A)" · กองที่ไม่แบ่งคลาสใช้ "main" หรือว่าง
+function sgPickClass(names, fundName, pr) {
+  const want = sgClsKey(fundName), ab = sgClsKey(pr.abbr);
+  const m = names.find(c => sgClsKey(c) === want) || names.find(c => c && ab + sgClsKey(c) === want);
+  if (m) return m;
+  const whole = want === ab || pr.full; // ชื่อที่ถือคือชื่อโครงการเอง ไม่ได้ระบุคลาส
+  if (!whole) return null;
+  const main = names.find(c => !c || /^main$/i.test(c));
+  return main != null ? main : names.length === 1 ? names[0] : null;
 }
 // สรุปคำตอบ error จาก Worker ให้สั้นพออ่านในการ์ด: V2 กับ V1 ตอบอะไร
 function sgSecErr(d) {
@@ -420,22 +438,17 @@ async function sgLoadAsset(a) {
       const pr = await sgResolveFund(a.fundName);
       if (pr.error) throw Object.assign(new Error(pr.error), { refused: pr.refused });
       const to = new Date(), from = new Date(Date.now() - 5 * 365.25 * 86400000);
-      const d = await sgFetch('nav_hist=' + encodeURIComponent(pr.proj_id) + '&from=' + sgBkkISO(from) + '&to=' + sgBkkISO(to), 40000);
+      const noCls = () => new Error('ก.ล.ต. ไม่มีคลาสที่ตรงกับ "' + a.fundName + '"');
+      // รู้คลาสจากผลค้นหา → ขอ NAV เฉพาะคลาสนั้น (กองหลายคลาส 5 ปีรวมกันเกิน 40 หน้าที่ Worker อ่าน และช้าจนหมดเวลา)
+      const multi = pr.classes.length > 1, ask = multi ? sgPickClass(pr.classes, a.fundName, pr) : '';
+      if (ask === null) throw noCls();
+      const d = await sgFetch('nav_hist=' + encodeURIComponent(pr.proj_id) + '&from=' + sgBkkISO(from) + '&to=' + sgBkkISO(to) + (ask ? '&cls=' + encodeURIComponent(ask) : ''), 40000);
       if (d.error) throw d.status === 401 || d.status === 403 ? Object.assign(new Error(SG_SEC_REFUSED), { refused: true }) : new Error('NAV: ' + d.error);
       let rows = (d.rows || []).filter(r => r.d && r.v > 0);
-      // กองที่มีหลายคลาส: เลือกคลาสที่ชื่อตรงกับที่ถือ
-      const classes = {}; rows.forEach(r => { (classes[r.cls] = classes[r.cls] || []).push(r); });
-      const clsNames = Object.keys(classes);
-      let clsPicked = clsNames[0] || '', clsWarn = false;
-      if (clsNames.length > 1) {
-        const want = sgNorm(a.fundName), raw = a.fundName.toUpperCase().trim();
-        const m = clsNames.find(c => sgNorm(c) === want) || clsNames.find(c => {
-          const suf = String(c).toUpperCase().trim().split(/[-\s]/).pop();
-          return suf && (raw.endsWith('-' + suf) || raw.endsWith('(' + suf + ')'));
-        });
-        if (m) clsPicked = m; else { clsPicked = clsNames.sort((x, y) => classes[y].length - classes[x].length)[0]; clsWarn = true; }
-        rows = classes[clsPicked];
-      }
+      const clsNames = rows.map(r => r.cls || '').filter((v, i, a) => a.indexOf(v) === i);
+      const clsPicked = clsNames.length ? sgPickClass(clsNames, a.fundName, pr) : '';
+      if (clsPicked === null) throw noCls();
+      rows = rows.filter(r => (r.cls || '') === clsPicked);
       rows.sort((x, y) => x.d < y.d ? -1 : 1);
       if (rows.length < 30) throw new Error('NAV ย้อนหลังมีแค่ ' + rows.length + ' วัน — ไม่พอคำนวณ');
       const t = rows.map(r => new Date(r.d + 'T00:00:00+07:00').getTime()), c = rows.map(r => r.v);
@@ -443,8 +456,8 @@ async function sgLoadAsset(a) {
       // ปันผลกอง (ไม่บังคับ — ถ้าไม่ได้ก็ข้าม)
       let divs = null;
       const dv = await sgFetch('dividend=' + encodeURIComponent(pr.proj_id));
-      if (!dv.error && Array.isArray(dv.rows)) divs = dv.rows.filter(r => !clsPicked || !r.cls || sgNorm(r.cls) === sgNorm(clsPicked) || clsNames.length <= 1);
-      window._sgData[a.key] = { status: 'ok', a: an, meta: { proj: pr, cls: clsPicked, clsWarn, navDate: rows[rows.length - 1].d, divs, currency: 'THB' } };
+      if (!dv.error && Array.isArray(dv.rows)) divs = dv.rows.filter(r => !clsPicked || !r.cls || sgClsKey(r.cls) === sgClsKey(clsPicked) || (!multi && clsNames.length <= 1));
+      window._sgData[a.key] = { status: 'ok', a: an, meta: { proj: pr, cls: clsPicked, navDate: rows[rows.length - 1].d, divs, currency: 'THB' } };
       sgSaveFundSeries(a.key, t, c, rows[rows.length - 1].d, clsPicked);
     } else {
       const d = await sgFetch('chart=' + encodeURIComponent(a.sym) + '&range=10y', 30000);
@@ -619,7 +632,7 @@ function sgRenderDetail(key) {
     '<div style="text-align:right;"><div class="sg-d-price">' + cur + sgFmtNum(x.last, dp) + '</div><div class="' + (x.chg1d > 0 ? 'sg-t-good' : x.chg1d < 0 ? 'sg-t-bad' : 'sg-muted') + '" style="font-size:12px;">' + sgPct(x.chg1d) + (a.kind === 'fund' ? ' จาก NAV ก่อนหน้า' : ' วันล่าสุด') + '</div></div></div>';
   if (a.kind === 'fund') {
     if (s.secErr) html += '<div class="sg-note">ใช้ NAV จาก Sheet เพราะ' + esc(s.secErr) + ' · วันที่คือวันที่ Sheet บันทึก' + (x.ema200 == null ? ' · ข้อมูลยังไม่ถึง 200 วันทำการ จึงยังไม่มี EMA200 และเงื่อนไข "ซื้อเพิ่ม" ดูจาก RSI อย่างเดียว' : '') + '</div>';
-    html += '<div class="sg-note">NAV ไม่ใช่ราคาสด ประกาศวันละครั้ง' + (/US|GLOBAL|ต่างประเทศ|CHINA|ASIA|INDIA|JAPAN|EUROPE|VIET/i.test(a.fundRegion || '') || /FIF/i.test(a.fundName) ? ' · กองต่างประเทศ (FIF) มักช้า 1–2 วันทำการ' : '') + (m.clsWarn ? ' · ⚠️ จับคู่คลาสไม่ได้แน่ชัด ใช้คลาส ' + esc(m.cls) : '') + '</div>';
+    html += '<div class="sg-note">NAV ไม่ใช่ราคาสด ประกาศวันละครั้ง' + (/US|GLOBAL|ต่างประเทศ|CHINA|ASIA|INDIA|JAPAN|EUROPE|VIET/i.test(a.fundRegion || '') || /FIF/i.test(a.fundName) ? ' · กองต่างประเทศ (FIF) มักช้า 1–2 วันทำการ' : '') + '</div>';
   }
 
   // DCA helper
