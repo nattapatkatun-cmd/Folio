@@ -183,6 +183,26 @@ function workerReason(d) {
     : f === 'upstream' ? 'Worker ติดต่อปลายทางไม่ได้ ลองใหม่อีกครั้ง' : 'Gemini ไม่รับคำขอจากตำแหน่งของ Worker';
 }
 
+// --- ประหยัดโควตา Gemini ---
+// วันของโควตา Google เปลี่ยนตอนเที่ยงคืนเวลาแปซิฟิก (ราวบ่าย 2–3 โมงเวลาไทย)
+function geminiDay() { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }); }
+// จำนวนคำขอที่เครื่องนี้ส่งวันนี้แยกรุ่น { d: วัน, n: { รุ่น: ครั้ง } } — เก็บในเครื่องเท่านั้น
+function geminiUsage() {
+  try { const u = JSON.parse(localStorage.getItem('folio_aiUsage') || 'null'); if (u && u.d === geminiDay() && u.n) return u; } catch (e) {}
+  return { d: geminiDay(), n: {} };
+}
+function geminiCount(model) {
+  try { const u = geminiUsage(); u.n[model] = (u.n[model] || 0) + 1; localStorage.setItem('folio_aiUsage', JSON.stringify(u)); } catch (e) {}
+}
+// ค้นเว็บใช้ไม่ได้ในวันนี้ (เปิดสวิตช์ค้นเว็บในแชตอีกครั้ง = ลองใหม่)
+function geminiSearchOff() { return localStorage.getItem('folio_aiSearchOff') === geminiDay(); }
+// 429 บอกว่าเต็มแบบไหน: 'day' = รายวัน (รอไม่ช่วย) · 'minute' = รายนาที · '' = ไม่บอก
+function geminiQuotaKind(d) {
+  const ids = ((d && d.error && Array.isArray(d.error.details) && d.error.details) || [])
+    .flatMap(x => (x && Array.isArray(x.violations) && x.violations) || []).map(v => String((v && v.quotaId) || ''));
+  return ids.some(s => /PerDay/i.test(s)) ? 'day' : ids.some(s => /PerMinute/i.test(s)) ? 'minute' : '';
+}
+
 async function callGemini(body, opts) {
   opts = opts || {};
   const keys = getKeys('GEMINI');
@@ -193,7 +213,14 @@ async function callGemini(body, opts) {
   let netRetries = 0, truncRetried = false;
   // google_search มีโควตาแยก (Grounding) — ถ้าติด 429 ตอนมี tools ลองใหม่ทันทีรอบเดียวโดยตัด tools ออก (ไม่รอ, ไม่หมุน key ก่อน)
   // ถ้ารอบนั้นได้คำตอบ จะติดธง _searchSkipped ให้ผู้เรียกแจ้งผู้ใช้ว่ารอบนี้ไม่ได้ค้นเว็บ
-  let searchSkipped = false;
+  // รู้แล้วว่าวันนี้ค้นเว็บไม่ได้ → ไม่ส่ง tools ตั้งแต่แรก จะได้ไม่เสียคำขอเปล่า
+  let searchSkipped = false, searchRefused = false;
+  const dayFull = new Set(); // key ในเครื่องที่เต็มโควตารายวันแล้ว
+  if (req.tools && geminiSearchOff()) {
+    searchSkipped = true;
+    delete req.tools;
+    showToast('วันนี้ค้นเว็บไม่ได้ — ตอบโดยไม่ค้นเว็บ');
+  }
   let model = opts.model || GEMINI_MODEL, switches = 0;
   const timeoutMs = opts.timeoutMs || GEMINI_TIMEOUT_MS;
   for (let attempt = 0; attempt < slots * 2 + 3 + switches; attempt++) {
@@ -203,6 +230,7 @@ async function callGemini(body, opts) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     let res, d;
+    geminiCount(model);
     try {
       const init = { method: 'POST', body: JSON.stringify(req), signal: ctl.signal };
       res = viaWorker ? await workerFetch('gemini=' + encodeURIComponent(model), init) : await fetch(url, Object.assign(init, { headers }));
@@ -233,12 +261,21 @@ async function callGemini(body, opts) {
       (d.error?.message && (d.error.message.includes('high demand') || d.error.message.includes('overloaded')));
     if (isRateLimit && req.tools && !searchSkipped) {
       searchSkipped = true;
+      searchRefused = geminiQuotaKind(d) !== 'minute';
       delete req.tools;
       showToast('⚠️ โควตาค้นเว็บเต็ม — ตอบโดยไม่ค้นเว็บรอบนี้');
       continue;
     }
+    if (isRateLimit) searchRefused = false; // ไม่ค้นเว็บก็ยังเต็ม = เต็มทั้ง key ไม่ใช่แค่การค้นเว็บ
     if (isOverload && opts.fallbackModel && model !== opts.fallbackModel) {
       model = opts.fallbackModel; switches++; // รุ่นหลักไม่ว่าง → ลองรุ่นสำรองทันที (ไม่นับเป็นรอบรอ)
+      continue;
+    }
+    if (isRateLimit && geminiQuotaKind(d) === 'day') {
+      // เต็มรายวัน: รอไม่ช่วย · Worker ลองครบทุก key มาแล้ว · key ในเครื่องลองตัวที่ยังไม่เต็มต่อทันที
+      dayFull.add(key);
+      if (viaWorker || keys.every(k => dayFull.has(k))) throw new Error('all_quota');
+      for (let i = 0; i < keys.length && dayFull.has(getActiveKey('GEMINI')); i++) rotateKey('GEMINI');
       continue;
     }
     if (isRateLimit || isOverload) {
@@ -279,6 +316,7 @@ async function callGemini(body, opts) {
     if (!text.trim()) {
       throw new Error(finish === 'SAFETY' || finish === 'PROHIBITED_CONTENT' ? 'Gemini ไม่ตอบคำถามนี้ (ถูกกรองเนื้อหา)' : 'Gemini ไม่ได้ส่งคำตอบกลับมา กดลองใหม่อีกครั้ง');
     }
+    if (searchRefused) localStorage.setItem('folio_aiSearchOff', geminiDay()); // ตัดการค้นเว็บแล้วตอบได้ = ติดที่การค้นเว็บ
     if (searchSkipped) d._searchSkipped = true;
     return geminiNormalize(d);
   }
@@ -538,10 +576,10 @@ async function p17RunAnalysis() {
     html = html.split('[ถือ]').join('<span style="background:var(--blue-bg);color:var(--blue);border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;margin-right:4px;">ถือ</span>');
     html = html.split('[ลด]').join('<span style="background:var(--orange-bg);color:var(--orange);border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;margin-right:4px;">ลด</span>');
 
-    panel.innerHTML = execSummaryHtml + html + aiSourceFooter(true);
+    panel.innerHTML = execSummaryHtml + html + aiSourceFooter(!d._searchSkipped);
     aiCacheSave('p17_analysis', panel.innerHTML);
     var ls = document.getElementById('p17LastSync');
-    if (ls) ls.textContent = 'วิเคราะห์เสร็จ ' + new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}) + ' น. -- Gemini + Google Search';
+    if (ls) ls.textContent = 'วิเคราะห์เสร็จ ' + new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}) + ' น. -- Gemini' + (d._searchSkipped ? ' (ไม่ได้ค้นเว็บ)' : ' + Google Search');
   } catch(e) {
     var msg = e.message === 'no_key' ? 'ใส่ Gemini Key ก่อน' : 'วิเคราะห์ไม่ได้: ' + e.message;
     showToast(msg);
@@ -1026,7 +1064,7 @@ var prompt = promptLines.join('\n');
       html = mdLiteToHtml(rawText);
     }
 
-    result.innerHTML = html + aiSourceFooter(true);
+    result.innerHTML = html + aiSourceFooter(!d._searchSkipped);
     aiCacheSave('p17b_advisor', result.innerHTML);
   } catch(e) {
     var msg = e.message==='no_key'?'ใส่ Gemini Key ก่อน':'วิเคราะห์ไม่ได้: '+e.message;
@@ -1188,7 +1226,7 @@ async function p17ReviewRun() {
       html += '<div style="font-size:10px;color:var(--text3);margin-top:10px;border-top:0.5px dashed var(--border);padding-top:8px;">ℹ️ ไม่มีข้อมูล drift (ยังไม่ได้ sync Sheet) — ส่วนลดสัดส่วน rebalancing จะแสดงเมื่อกด 🔄 ดึงข้อมูล Sheet</div>';
     }
 
-    result.innerHTML = html + aiSourceFooter(true);
+    result.innerHTML = html + aiSourceFooter(!d._searchSkipped);
     if (typeof aiCacheSave === 'function') aiCacheSave('p17_review', result.innerHTML);
   } catch(e) {
     var msg = e.message==='no_key' ? 'ใส่ Gemini Key ก่อน' : 'รีวิวไม่ได้: '+e.message;
@@ -1752,6 +1790,7 @@ async function wkCheck() {
     if (c.ok !== true) { wkSay('❌ ' + (c.folio ? workerReason(c) : 'Worker ยังเป็นเวอร์ชันเก่า')); return; }
     if (!c.gemini) { wkSay('❌ ล็อกอินผ่าน แต่ยังไม่ได้ตั้ง <code>GEMINI_KEYS</code>'); return; }
     // ถามจริงหนึ่งครั้ง: รู้ว่า key ใช้ได้และ Gemini รับคำขอจากตำแหน่งของ Worker (429/503 = ถึง Gemini แล้ว แค่ไม่ว่าง)
+    geminiCount(GEMINI_MODEL);
     const r = await workerFetch('gemini=' + GEMINI_MODEL, { method: 'POST', body: JSON.stringify({ contents: [{ parts: [{ text: 'ตอบว่า ok' }] }], generationConfig: { maxOutputTokens: 256, thinkingConfig: { thinkingLevel: GEMINI_THINK_LEVEL } } }) });
     const d = await r.json().catch(() => ({ error: { message: 'HTTP ' + r.status } }));
     if (!r.ok) {
@@ -1784,7 +1823,18 @@ function wkForgetKeys() {
   renderApiStatus();
 }
 
+function renderGeminiUsage() {
+  const el = document.getElementById('aiUsage');
+  if (!el) return;
+  const n = geminiUsage().n, models = Object.keys(n);
+  el.innerHTML = '<strong>เครื่องนี้เรียก Gemini วันนี้ ' + models.reduce((s, m) => s + n[m], 0) + ' ครั้ง</strong>'
+    + (models.length ? ' (' + models.map(m => esc(m.replace('gemini-', '')) + ' ' + n[m]).join(' · ') + ')' : '')
+    + (geminiSearchOff() ? '<br>⚠️ วันนี้ค้นเว็บไม่ได้ แอปจะตอบโดยไม่ค้นเว็บ ปิดแล้วเปิดสวิตช์ 🌐 ในแชตเพื่อลองใหม่' : '')
+    + '<br><span style="color:var(--text3);">เริ่มนับใหม่ราวบ่าย 2–3 โมง · ไม่รวมเครื่องอื่นและการสลับ key ใน Worker ยอดจริงดูที่ AI Studio</span>';
+}
+
 function renderApiStatus() {
+  renderGeminiUsage();
   const el = document.getElementById('apiStatus');
   if (!el) return;
   const wk = localStorage.getItem('folio_WORKER_KEYS') === '1';

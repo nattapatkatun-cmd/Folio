@@ -582,6 +582,27 @@ test('เฟส5: AI แชตเดียว — ปุ่มลัดบัต
   assert.equal((await p.evaluate(() => window._calls)).length, 5);
   await p.evaluate(() => { aihBusy = false; localStorage.removeItem('folio_aiHubThread'); aihThread = []; });
 });
+test('โควตา AI: แชตไม่ค้นเว็บจนกว่าจะเปิดสวิตช์หรือกดปุ่มข่าว · ลองใหม่คงการค้น · ตัวนับในตั้งค่า', async p => {
+  await p.evaluate(() => { ['folio_aiHubThread', 'folio_aih_search'].forEach(k => localStorage.removeItem(k)); aihThread = [];
+    window._q = []; window._fail = 0; window.callGemini = async r => { window._q.push({ web: !!r.tools, told: r.systemInstruction.parts[0].text.includes('รอบนี้ไม่ได้ค้นเว็บ') }); if (window._fail-- > 0) throw new Error('boom'); return { candidates: [{ content: { parts: [{ text: 'สรุป: ok' }] } }] }; }; showPage('overview'); });
+  await p.click('#aiTopBtn');
+  const sw = p.locator('#aihSearch'), last = () => p.evaluate(() => window._q[window._q.length - 1]);
+  const ask = async () => { await p.fill('#aihInput', 'ถาม'); await p.click('#aihSend'); await aihIdle(p); return last(); };
+  assert.equal(await sw.isChecked(), false);
+  const box = await p.locator('.aih-search').boundingBox(); assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= p.viewportSize().width);
+  assert.deepEqual(await ask(), { web: false, told: true });
+  await p.evaluate(() => { window._fail = 1; aihPreset('news'); }); await aihIdle(p); assert.deepEqual(await last(), { web: true, told: false });
+  await p.evaluate(() => aihRetry()); await aihIdle(p); assert.deepEqual(await last(), { web: true, told: false });
+  assert.equal((await ask()).web, false, 'ปุ่มข่าวไม่เปิดสวิตช์ค้าง');
+  await p.evaluate(() => localStorage.setItem('folio_aiSearchOff', geminiDay()));
+  await sw.check(); assert.equal((await ask()).web, true);
+  assert.equal(await p.evaluate(() => localStorage.getItem('folio_aiSearchOff')), null, 'เปิดเอง = ลองค้นใหม่ได้');
+  if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '-chat.png' });
+  await p.evaluate(() => { aihCloseSheet(); localStorage.removeItem('folio_aiUsage'); geminiCount('gemini-3.6-flash'); geminiCount('gemini-2.5-flash'); geminiCount('gemini-2.5-flash'); showPage('settings'); });
+  assert.match(await p.innerText('#aiUsage'), /วันนี้ 3 ครั้ง \(3\.6-flash 1 · 2\.5-flash 2\)/);
+  if (process.env.SHOT) await p.locator('#aiUsage').locator('..').screenshot({ path: process.env.SHOT + '-set.png' });
+  await p.evaluate(() => { ['folio_aiHubThread', 'folio_aih_search', 'folio_aiUsage'].forEach(k => localStorage.removeItem(k)); aihThread = []; document.getElementById('aihSearch').checked = false; });
+});
 
 // ───────── เฟส 6b ─────────
 test('เฟส6b: กระทบยอดบัตร — ใส่ยอด statement แล้วเห็นส่วนต่าง + รายการต่างประเทศที่ยอดบาทยังประมาณ', async p => {
