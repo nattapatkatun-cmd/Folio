@@ -12,14 +12,14 @@ const TAX_FIRST = 2569, TAX_LAST = 2570;
 const TAX_BRACKETS = [[150000, 0], [300000, 0.05], [500000, 0.10], [750000, 0.15], [1000000, 0.20], [2000000, 0.25], [5000000, 0.30], [Infinity, 0.35]];
 const TAX_KINDS = {
   rmf:      { icon: '🏖️', label: 'RMF', hint: 'ใช้ยอดตามหนังสือรับรองการซื้อหน่วยลงทุน' },
-  esg:      { icon: '🌱', label: 'Thai ESG', hint: 'ใช้ยอดตามหนังสือรับรองการซื้อหน่วยลงทุน' },
+  esg:      { icon: '🌱', label: 'Thai ESG', hint: 'ใช้ยอดตามหนังสือรับรองการซื้อหน่วยลงทุน กอง Thai ESGX ที่ซื้อใหม่ใช้เพดานเดียวกัน' },
   esgx:     { icon: '🔄', label: 'สับเปลี่ยน LTF เป็น Thai ESGX (ทำไว้ปี 2568)', hint: 'ใส่เฉพาะส่วนที่ใช้สิทธิได้ในปีนี้ ตามหนังสือรับรอง' },
   life:     { icon: '🛡️', label: 'ประกันชีวิต', hint: 'กรมธรรม์ 10 ปีขึ้นไป ไม่รวมเบี้ยความคุ้มครองเพิ่มเติม' },
   health:   { icon: '🏥', label: 'ประกันสุขภาพตัวเอง', hint: 'ไม่รวมประกันรถหรือบ้าน' },
   annuity:  { icon: '👵', label: 'ประกันบำนาญ', hint: 'แอปใช้สิทธิประกันชีวิตที่เหลือให้ก่อน' },
   phealth:  { icon: '👨‍👩‍👦', label: 'ประกันสุขภาพพ่อแม่', hint: 'พ่อแม่มีรายได้ไม่เกิน 30,000 บาทต่อปี ถ้าพี่น้องช่วยกันจ่าย ใส่เฉพาะส่วนเฉลี่ยของเรา' },
   home:     { icon: '🏠', label: 'ดอกเบี้ยบ้าน', hint: 'เฉพาะดอกเบี้ย ถ้ากู้ร่วมใส่เฉพาะส่วนของเรา' },
-  solar:    { icon: '☀️', label: 'โซลาร์รูฟท็อป', hint: 'ต้องมี e-Tax Invoice และเชื่อมต่อกับการไฟฟ้าแล้ว ใช้สิทธิได้ครั้งเดียว' },
+  solar:    { icon: '☀️', label: 'โซลาร์รูฟท็อป', hint: 'ต้องมี e-Tax Invoice และใช้สิทธิในปีที่เชื่อมต่อกับการไฟฟ้าสำเร็จ ผู้ขอต้องมีชื่อเป็นผู้ใช้ไฟ ใช้ได้ครั้งเดียว' },
   birth:    { icon: '🤰', label: 'ฝากครรภ์และคลอดบุตร', hint: 'ไม่เกิน 60,000 บาทต่อการตั้งครรภ์' },
   party:    { icon: '🗳️', label: 'บริจาคพรรคการเมือง', hint: '' },
   donate2:  { icon: '🎓', label: 'บริจาคที่หักได้ 2 เท่า', hint: 'เช่น การศึกษา กีฬา โรงพยาบาลรัฐ ผ่าน e-Donation ใส่ยอดที่จ่ายจริง แอปคูณ 2 ให้' },
@@ -29,6 +29,8 @@ const TAX_BILL_KINDS = { insurance: ['life', 'health', 'annuity', 'phealth'], do
 const TAX_COUNTS = { child: 30000, child2: 60000, parent: 30000, disabled: 60000 };
 
 const taxNum = v => Math.max(0, Number(v) || 0);
+// พ่อแม่คู่สมรสนับได้เฉพาะคู่สมรสที่ไม่มีรายได้ (คู่มือ ภ.ง.ด.91 ข้อ 4.3–4.4)
+const taxParentMax = spouse => (spouse ? 4 : 2);
 const taxRules = year => TAX_RULES[year] || TAX_RULES[year > TAX_LAST ? TAX_LAST : TAX_FIRST];
 const taxYearOf = iso => (/^\d{4}-\d{2}-\d{2}/.test(iso || '') ? Number(iso.slice(0, 4)) + 543 : 0);
 // ถึง 8 เม.ย. ยังเป็นช่วงยื่นของปีก่อน จึงเปิดปีก่อนให้
@@ -39,6 +41,7 @@ function taxOn(net) {
   for (const [to, rate] of TAX_BRACKETS) { if (net > from) tax += (Math.min(net, to) - from) * rate; from = to; }
   return nwRound(tax);
 }
+// Thai ESGX ที่ซื้อใหม่ตั้งแต่ปี 2569 ใช้วงเงินเดียวกับ Thai ESG จึงตั้งใจให้ตรงกับ THAIESG ด้วย
 // RMF / Thai ESG จากชื่อกองหรือประเภทที่ตั้งไว้ในพอร์ต · SSF ซื้อใหม่ลดหย่อนไม่ได้แล้วตั้งแต่ปี 2568
 function taxFundKind(name, taxType) {
   const n = String(name || '').toUpperCase();
@@ -64,15 +67,15 @@ function taxSuggest(x) {
   const inYear = d => taxYearOf(d) === x.year && d <= x.today;
   x.trades.forEach(t => {
     if (t.type !== 'BUY' || !t.id || !inYear(t.dateISO) || done.has('trade:' + t.id) || !(taxNum(t.totalThb) > 0)) return;
-    const h = x.holdings.find(o => String(o.ticker || o.name || '').toUpperCase() === t.asset) || {}, kind = taxFundKind(t.asset + ' ' + (h.name || ''), h.taxType);
+    const asset = String(t.asset || '').toUpperCase(), h = x.holdings.find(o => String(o.ticker || o.name || '').toUpperCase() === asset) || {}, kind = taxFundKind(asset + ' ' + (h.name || ''), h.taxType);
     if (!kind) return;
-    const g = groups[t.asset] || (groups[t.asset] = { src: 'trade', key: 'trade:' + t.asset, name: t.asset, kind, kinds: ['rmf', 'esg'], amount: 0, list: [] });
+    const g = groups[asset] || (groups[asset] = { src: 'trade', key: 'trade:' + asset, name: asset, kind, kinds: ['rmf', 'esg'], amount: 0, list: [] });
     g.amount = nwRound(g.amount + taxNum(t.totalThb)); g.list.push({ id: t.id, date: t.dateISO, amount: taxNum(t.totalThb) });
   });
   Object.values(groups).forEach(g => { g.list.sort((a, b) => a.date.localeCompare(b.date)); out.push(g); });
   x.txs.filter(t => t.type === 'expense' && TAX_BILL_KINDS[t.category] && t.id && inYear(t.date) && !done.has('bill:' + t.id) && billAmtThb(t) > 0)
     .sort((a, b) => a.date.localeCompare(b.date))
-    .forEach(t => out.push({ src: 'bill', key: 'bill:' + t.id, name: t.merchant || (t.category === 'donation' ? 'บริจาค' : 'ประกัน/ภาษี'), kind: '', kinds: TAX_BILL_KINDS[t.category], amount: nwRound(billAmtThb(t)), inst: !!t.installmentId, list: [{ id: t.id, date: t.date, amount: nwRound(billAmtThb(t)) }] }));
+    .forEach(t => out.push({ src: 'bill', key: 'bill:' + t.id, name: t.merchant || (t.category === 'donation' ? 'บริจาค' : 'ประกัน/ภาษี'), kind: '', kinds: TAX_BILL_KINDS[t.category], amount: nwRound(billAmtThb(t)), inst: !!t.installmentId, list: [{ id: t.id, date: t.date, amount: nwRound(billAmtThb(t)), inst: !!t.installmentId }] }));
   return out;
 }
 
@@ -82,8 +85,8 @@ function taxCalc(x) {
   Object.keys(TAX_KINDS).forEach(k => { paid[k] = nwRound(x.items.filter(i => i.kind === k && i.year === x.year && !i.gone).reduce((s, i) => s + taxNum(i.amount), 0)); });
   const income = taxNum(f.income), take = (k, limit) => { cap[k] = nwRound(Math.max(0, limit)); used[k] = Math.min(paid[k], cap[k]); return used[k]; };
 
-  // PVD: 10,000 แรกเป็นค่าลดหย่อน ส่วนเกินยกเว้นจากเงินได้ก่อนหักค่าใช้จ่าย ไม่เกิน 15% ของค่าจ้าง · กบข. ยกเว้นก่อนทั้งก้อน
-  const pvdIn = taxNum(f.pvd), pvdFirst = Math.min(pvdIn, 10000), pvdMore = Math.min(pvdIn - pvdFirst, 490000, income * 0.15);
+  // PVD: 10,000 แรกเป็นค่าลดหย่อน ส่วนเกินยกเว้นจากเงินได้ก่อนหักค่าใช้จ่าย · ทั้งก้อนไม่เกิน 15% ของค่าจ้าง (กฎกระทรวง 126 ข้อ 2(35)) · กบข. ยกเว้นก่อนทั้งก้อน
+  const pvdIn = Math.min(taxNum(f.pvd), 500000, income * 0.15), pvdFirst = Math.min(pvdIn, 10000), pvdMore = pvdIn - pvdFirst;
   const gpf = Math.min(taxNum(f.gpf), 500000 - pvdFirst - pvdMore);
   const exempt = nwRound(Math.min(income, pvdMore + gpf)), base = nwRound(income - exempt);
   const expense = Math.min(base * 0.5, 100000), afterExpense = nwRound(base - expense);
@@ -99,7 +102,7 @@ function taxCalc(x) {
   take('esgx', R.esgx); take('phealth', 15000); take('home', 100000); take('solar', R.solar); take('birth', 60000); take('party', 10000);
 
   const family = { self: 60000, spouse: f.spouse ? 60000 : 0 };
-  Object.entries(TAX_COUNTS).forEach(([k, v]) => { family[k] = Math.floor(taxNum(f[k])) * v; });
+  Object.entries(TAX_COUNTS).forEach(([k, v]) => { family[k] = Math.min(Math.floor(taxNum(f[k])), k === 'parent' ? taxParentMax(f.spouse) : Infinity) * v; });
   const familySum = Object.values(family).reduce((a, b) => a + b, 0), sso = Math.min(taxNum(f.sso), R.sso);
   const allow = nwRound(familySum + sso + pvdFirst + ['life', 'health', 'annuity', 'rmf', 'esg', 'esgx', 'phealth', 'home', 'solar', 'birth', 'party'].reduce((s, k) => s + used[k], 0));
   const before = nwRound(Math.max(0, afterExpense - allow));
@@ -111,8 +114,11 @@ function taxCalc(x) {
   const kinds = Object.keys(TAX_KINDS).map(k => ({ kind: k, paid: paid[k], used: used[k], cap: cap[k], left: nwRound(Math.max(0, cap[k] - paid[k])), over: paid[k] > cap[k] + 0.005 }));
   // สิทธิที่ใช้เพดานร่วมกัน: เหลือเท่าที่เพดานรวมยังว่างจริง
   const left = (k, v) => { kinds.find(o => o.kind === k).left = nwRound(Math.max(0, v)); };
-  left('life', 100000 - life - health);
-  left('annuity', Math.max(0, spill - annuity) + Math.min(Math.min(base * 0.15, 200000) - annuityPool, pool - annuityPool - used.rmf));
+  const poolLeft = Math.max(0, Math.min(Math.min(base * 0.15, 200000) - annuityPool, pool - annuityPool - used.rmf));
+  // บำนาญที่ยืมสิทธิประกันชีวิตอยู่ ต้องย้ายเข้ากลุ่มเกษียณได้ ประกันชีวิตหรือสุขภาพที่ซื้อเพิ่มจึงลดภาษีได้จริง
+  const lent = Math.min(annuity, spill), lifeLeft = spill - lent + Math.min(lent, poolLeft);
+  left('life', lifeLeft); left('health', Math.min(25000 - health, lifeLeft));
+  left('annuity', spill - lent + poolLeft);
   return {
     year: x.year, rules: R, hasIncome: income > 0, income, exempt, base, expense, afterExpense, family, familySum, sso, pvd: nwRound(pvdFirst + pvdMore), pvdFirst, gpf: nwRound(gpf), allow, before, donate2: nwRound(d2), donate: nwRound(d1), net, tax,
     rate: (TAX_BRACKETS.find(([to]) => net <= to) || [0, 0.35])[1], withheld, diff: withheld === null ? null : nwRound(tax - withheld), kinds,
@@ -177,7 +183,7 @@ function taxPaintBody(x, c, sug) {
 
   taxEl('sug').innerHTML = sug.length ? '<div class="nw-head"><b>รอตรวจ ยังไม่นับ</b></div>' + sug.map(g => `<button type="button" class="nw-row" onclick="taxOpenSug(${taxArg(g.key)})"><span class="nw-ic">${g.kind ? TAX_KINDS[g.kind].icon : '❔'}</span><span class="nw-main"><b>${esc(g.name)}</b><small>${g.kind ? 'น่าจะเป็น ' + TAX_KINDS[g.kind].label + ' · ซื้อ ' + g.list.length + ' ครั้ง' : 'บิลวันที่ ' + nwDate(g.list[0].date) + (g.inst ? ' · งวดผ่อน' : '') + ' · เลือกว่าเป็นสิทธิไหน'}</small></span><strong>${billFmt0(g.amount)}</strong></button>`).join('') : '';
 
-  const f = x.info || {}, people = [f.spouse ? 'คู่สมรส' : '', taxNum(f.child) + taxNum(f.child2) ? 'บุตร ' + (taxNum(f.child) + taxNum(f.child2)) + ' คน' : '', taxNum(f.parent) ? 'พ่อแม่ ' + taxNum(f.parent) + ' คน' : '', taxNum(f.disabled) ? 'ผู้พิการ ' + taxNum(f.disabled) + ' คน' : ''].filter(Boolean);
+  const f = x.info || {}, people = [f.spouse ? 'คู่สมรส' : '', taxNum(f.child) + taxNum(f.child2) ? 'บุตร ' + (taxNum(f.child) + taxNum(f.child2)) + ' คน' : '', taxNum(f.parent) ? 'พ่อแม่ ' + Math.min(taxNum(f.parent), taxParentMax(f.spouse)) + ' คน' : '', taxNum(f.disabled) ? 'ผู้พิการ ' + taxNum(f.disabled) + ' คน' : ''].filter(Boolean);
   const info = (icon, name, sub, v) => `<button type="button" class="nw-row" onclick="taxOpenYear()"><span class="nw-ic">${icon}</span><span class="nw-main"><b>${name}</b><small>${sub}</small></span><strong>${v}</strong></button>`;
   taxEl('info').innerHTML = info('💼', 'เงินเดือนและโบนัสทั้งปี', 'ก่อนหักภาษีและประกันสังคม', c.hasIncome ? billFmt0(c.income) : 'ยังไม่ใส่')
     + info('👪', 'ส่วนตัวและครอบครัว', 'ตัวเอง' + (people.length ? ' · ' + people.join(' · ') : ''), billFmt0(c.familySum))
@@ -188,7 +194,7 @@ function taxPaintBody(x, c, sug) {
     const K = TAX_KINDS[k.kind], list = x.items.filter(i => i.kind === k.kind && i.year === x.year).sort((a, b) => String(a.date || '').localeCompare(b.date || ''));
     if (!list.length && !['rmf', 'esg'].includes(k.kind)) return '';
     let sub = !c.hasIncome ? (k.paid > 0 ? 'ใส่รายได้ก่อนจึงจะรู้เพดาน' : 'ยังไม่มีรายการ')
-      : k.over ? `<em>เกินสิทธิ ใช้ได้ ${billFmt0(k.cap)}</em>` : `เพดาน ${billFmt0(k.cap)} · ${past ? 'ไม่ได้ใช้' : 'เหลือ'} ${billFmt0(k.left)}`;
+      : k.over ? `<em>เกินสิทธิ ใช้ได้ ${billFmt0(k.cap)}</em>` : `เพดาน${k.kind === 'donate2' ? 'ยอดจ่ายจริง' : ''} ${billFmt0(k.cap)} · ${past ? 'ไม่ได้ใช้' : 'เหลือ'} ${billFmt0(k.left)}`;
     if (!past && c.hasIncome && k.left >= 1 && (k.kind === 'rmf' || k.kind === 'esg')) { const s = taxSaving(x, k.kind, k.left); if (s >= 1) sub += `<br>ถ้าใช้ที่เหลือเต็ม ภาษีลดอีกประมาณ ${billFmt0(s)}`; }
     if (k.kind === 'esg') sub += `<br>ถือครบ ${c.rules.esgHold} ปีนับจากวันซื้อ`;
     return `<details data-k="${k.kind}" ${opened.has(k.kind) ? 'open' : ''}><summary class="nw-row"><span class="nw-ic">${K.icon}</span><span class="nw-main"><b>${K.label}</b><small>${sub}</small></span><strong>${billFmt0(k.paid)}</strong></summary>
@@ -229,7 +235,7 @@ async function taxSaveYear() {
   if (!(data.income > 0)) { showToast('ใส่รายได้ทั้งปี'); return; }
   for (const k of Object.keys(TAX_COUNTS)) {
     const v = Number(taxEl(k).value || 0);
-    if (!Number.isInteger(v) || v < 0 || v > (k === 'parent' ? 4 : 20)) { showToast(k === 'parent' ? 'พ่อแม่ใส่ได้ 0–4 คน' : 'จำนวนคนไม่ถูกต้อง'); return; }
+    if (!Number.isInteger(v) || v < 0 || v > (k === 'parent' ? taxParentMax(data.spouse) : 20)) { showToast(k === 'parent' ? (data.spouse ? 'พ่อแม่ใส่ได้ 0–4 คน' : 'พ่อแม่ใส่ได้ 0–2 คน ถ้าคู่สมรสไม่มีรายได้ให้ติ๊กก่อน') : 'จำนวนคนไม่ถูกต้อง'); return; }
     data[k] = v;
   }
   if (window.FB) await window.FB.replace('tax_years', String(data.year), data);
@@ -257,7 +263,7 @@ function taxShowItem(form, v) {
 }
 function taxItemHint() {
   const k = TAX_KINDS[taxEl('kind').value], f = taxState.form;
-  taxEl('hint').textContent = [k ? k.hint : 'ถ้าไม่แน่ใจ ดูจากหนังสือรับรองก่อน', f.src === 'trade' ? 'ยอดมาจากประวัติซื้อขาย ถ้าผิดให้แก้ที่นั่น' : f.src === 'bill' ? 'แก้ยอดให้ตรงกับหนังสือรับรองได้ บิลเดิมไม่เปลี่ยน' : ''].filter(Boolean).join(' · ');
+  taxEl('hint').textContent = [k ? k.hint : 'ถ้าไม่แน่ใจ ดูจากหนังสือรับรองก่อน', f.src === 'trade' ? 'ยอดมาจากประวัติซื้อขาย ถ้าผิดให้แก้ที่นั่น' : f.src === 'bill' ? 'แก้ยอดให้ตรงกับหนังสือรับรองได้ บิลเดิมไม่เปลี่ยน' + ((f.list || []).some(t => t.inst) ? ' · บิลนี้เป็นงวดผ่อน ให้ใส่ยอดเบี้ยตามหนังสือรับรองในงวดเดียว แล้วเลือกไม่นับงวดอื่น' : '') : ''].filter(Boolean).join(' · ');
 }
 function taxAdd() { taxShowItem({ id: '', src: '', year: taxInput().year }, { title: 'เพิ่มสิทธิลดหย่อน', kinds: Object.keys(TAX_KINDS), kind: '', name: '', amount: '' }); }
 function taxOpenSug(key) {

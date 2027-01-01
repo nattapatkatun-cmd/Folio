@@ -1502,7 +1502,7 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     try {
       assert.match(await text('#ovTax'), new RegExp('ปี ' + Y + '[\\s\\S]*มี 4 เรื่อง[\\s\\S]*ใส่รายได้')); assert.deepEqual(await docs('tax_items'), {}, 'ห้ามนับเองก่อนยืนยัน');
       await p.click('#ovTax'); await p.click('text=+ ใส่รายได้'); await p.click('#tax-year-modal .btn-primary'); assert.equal(await opened('#tax-year-modal'), 1, 'ไม่ใส่รายได้ต้องบันทึกไม่ได้');
-      await p.fill('#tax-income', '1000000'); await p.fill('#tax-withheld', '90000'); await p.fill('#tax-sso', '10500'); await p.fill('#tax-pvd', '50000'); await p.fill('#tax-parent', '5'); await p.click('#tax-year-modal .btn-primary'); assert.equal(await opened('#tax-year-modal'), 1);
+      await p.fill('#tax-income', '1000000'); await p.fill('#tax-withheld', '90000'); await p.fill('#tax-sso', '10500'); await p.fill('#tax-pvd', '50000'); await p.fill('#tax-parent', '3'); await p.click('#tax-year-modal .btn-primary'); assert.equal(await opened('#tax-year-modal'), 1);
       await p.fill('#tax-parent', '1'); assert.ok(await fits('#tax-year-modal')); await p.click('#tax-year-modal .btn-primary'); assert.equal(await opened('#tax-year-modal'), 0);
       const yd = (await docs('tax_years'))[Y]; assert.deepEqual([yd.year, yd.income, yd.withheld, yd.parent, yd.spouse], [Y, 1000000, 90000, 1, false]);
       // 1,000,000 − 40,000 − 100,000 − (90,000 + 10,500 + 10,000) = 749,500 → ภาษี 64,925

@@ -70,6 +70,8 @@ test('ค่าใช้จ่ายทั่วไปที่รูดบั�
   assert.equal(c.points[1].bal, 100000 - 240); assert.deepEqual(c.events.map(e => e.est), [0, 24960, 26880]);
   assert.equal(calc({ txs, cards: [A], cfg: { spend: 3650 } }).points[1].bal, 100000 - 24, 'ยอดที่กรอกเองใช้สัดส่วนบัตรเดิม');
   assert.equal(calc({ txs, cards: [{ card: 'A', stmtDay: null, dueDay: null }] }).points[1].bal, 100000 - 1200, 'ไม่รู้วันครบกำหนด = หักทุกวัน');
+  const back = calc({ txs: txs.concat(onCard('2027-02-20', 2000, { type: 'income', category: 'refund' })), cards: [A] });
+  assert.deepEqual(ev(back, 'card')[2], ['2027-04-04', -28 * 960 + 2000], 'เงินคืนล่วงหน้าต้องหักออกจากยอดที่คาด');
 });
 test('เงินสำรอง: หักหนี้บัตร ฝากประจำเลือกได้ เป้า และไม่มีรายจ่าย = คำนวณไม่ได้', () => {
   const txs = [tx('2026-12-05', 8000), tx('2026-12-07', 2000, { installmentId: 'i', category: 'shopping' }), onCard('2027-01-17', 10000)];

@@ -71,7 +71,7 @@ function cfCalc(x) {
       const from = first ? billIsoAdd(today, 1) : cyc.start;
       const sum = (first ? open : 0) + nwCardSpend(x.txs, c.card, from, cyc.end) + subs.filter(s => s.card === c.card && s.date >= from && s.date <= cyc.end).reduce((a, s) => a + s.amount, 0);
       const est = cardDay(c.card) * (nwDays(from, cyc.end) + 1);
-      if (sum + est > 0) add(pay, 'card', c.card, -(Math.max(0, sum) + est), false, est);
+      if (sum + est > 0) add(pay, 'card', c.card, -(sum + est), false, est);
     }
   });
   x.rows.filter(r => r.kind === 'card' && !known.has(r.card) && r.value !== 0).forEach(r => undated.push(r.card));
