@@ -1447,6 +1447,9 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       await p.check('#cf-fixed'); await p.locator('#cf-cats .bill-chip', { hasText: 'ช้อปปิ้ง' }).click();
       const cfg = (await docs('settings/cashflow'))[0]; assert.deepEqual([cfg.target, cfg.spend, cfg.fixed, cfg.essential.includes('shopping'), cfg.essential.includes('food')], [3, 6000, true, true, true]);
       assert.match(await text('#cf-fund'), /ใช้เดือนละ ฿6,000/);
+      // ซ่อนยอดในช่องกรอก และไม่เตือนก่อนโหลดตั้งค่าเสร็จ
+      await p.evaluate(() => { document.activeElement.blur(); pvToggle(); }); for (const q of ['#cf-spend', '#cf-amount', '#nw-value']) assert.equal(await p.evaluate(q => getComputedStyle(document.querySelector(q)).webkitTextSecurity, q), 'disc', q); await p.evaluate(() => pvToggle());
+      assert.deepEqual(await p.evaluate(() => { const a = !!cfAlert(); cfState.cfgLoaded = false; const b = !!cfAlert(); cfState.cfgLoaded = true; return [a, b]; }), [true, false]);
       // ไม่ล้นจอ ปุ่มแตะง่าย ซ่อนยอดไม่หลุด
       assert.ok(await p.evaluate(() => { const e = document.querySelector('#cf-modal .modal'); return e.scrollWidth <= e.clientWidth && document.documentElement.scrollWidth <= innerWidth; }));
       assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#cf-modal button, #cf-modal summary')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.textContent)), []);

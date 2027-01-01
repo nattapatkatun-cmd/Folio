@@ -29,7 +29,7 @@ test('บัตร: เงินออกวันครบกำหนด แ�
   const c = calc({ txs, cards: [A], subs });
   // ปิดแล้ว 5000−2000 · รอบนี้ 300+1000+sub 10 ก.พ. · รอบถัดไป งวด 18 ก.พ. + sub 10 มี.ค.
   assert.deepEqual(ev(c), [['2027-02-04', -3000], ['2027-03-04', -1700], ['2027-04-04', -1400]]);
-  assert.deepEqual(ev(calc({ txs: [onCard('2026-12-20', 50)], cards: [{ ...A, dueDay: 18 }] })), [[today, -50]], 'เลยกำหนดและยังไม่บันทึกจ่าย = วันนี้');
+  assert.deepEqual(ev(calc({ txs: [onCard('2026-12-20', 50)], cards: [{ ...A, dueDay: 18 }] })).slice(0, 1), [[today, -50]], 'เลยกำหนดและยังไม่บันทึกจ่าย = วันนี้');
 });
 test('บัตร: ยอดที่กรอกเองเป็นจุดเริ่ม และบัตรที่ไม่รู้วันครบกำหนดต้องบอก', () => {
   const fix = { id: 'f', kind: 'card', card: 'A', asOf: today, value: 9000 };
@@ -61,7 +61,15 @@ test('ยอดรายวัน: ต่ำสุด วันแรกที�
 test('ค่าเฉลี่ย: เฉพาะเดือนที่จบและมีรายจ่าย ผ่อน/Subscription แยกออก ลงทุนและจ่ายบิลบัตรไม่นับ', () => {
   const txs = [tx('2026-12-05', 6000), tx('2026-12-06', 2000, { category: 'shopping' }), tx('2026-12-07', 1000, { installmentId: 'i', category: 'shopping' }), tx('2026-12-08', 500, { subscriptionId: 's', category: 'entertainment' }),
     tx('2026-12-09', 9999, { category: 'invest' }), tx('2026-12-10', 9999, { category: 'cc_payment' }), tx('2026-11-05', 4000), tx('2027-01-05', 88888), tx('2026-09-30', 88888)];
-  assert.deepEqual(cfAverage(txs, today, ['food']), { months: 2, all: 6750, everyday: 6000, essential: 5000 });
+  assert.deepEqual(cfAverage(txs, today, ['food']), { months: 2, everyday: 6000, inst: 500, essential: 5000, byCard: {} });
+});
+test('ค่าใช้จ่ายทั่วไปที่รูดบัตรออกวันครบกำหนด ไม่หักซ้อนกับบิลเก่า', () => {
+  const txs = [tx('2026-12-10', 7300), onCard('2026-12-20', 29200)]; // เฉลี่ย 36,500 = วันละ 1,200 · รูดบัตร 80% = 960
+  const c = calc({ txs, cards: [A] });
+  assert.deepEqual(ev(c, 'card'), [['2027-02-04', -29200], ['2027-03-04', -26 * 960], ['2027-04-04', -28 * 960]]); // 21 ม.ค.–15 ก.พ. = 26 วัน, 16 ก.พ.–15 มี.ค. = 28 วัน
+  assert.equal(c.points[1].bal, 100000 - 240); assert.deepEqual(c.events.map(e => e.est), [0, 24960, 26880]);
+  assert.equal(calc({ txs, cards: [A], cfg: { spend: 3650 } }).points[1].bal, 100000 - 24, 'ยอดที่กรอกเองใช้สัดส่วนบัตรเดิม');
+  assert.equal(calc({ txs, cards: [{ card: 'A', stmtDay: null, dueDay: null }] }).points[1].bal, 100000 - 1200, 'ไม่รู้วันครบกำหนด = หักทุกวัน');
 });
 test('เงินสำรอง: หักหนี้บัตร ฝากประจำเลือกได้ เป้า และไม่มีรายจ่าย = คำนวณไม่ได้', () => {
   const txs = [tx('2026-12-05', 8000), tx('2026-12-07', 2000, { installmentId: 'i', category: 'shopping' }), onCard('2027-01-17', 10000)];
@@ -72,6 +80,13 @@ test('เงินสำรอง: หักหนี้บัตร ฝาก�
   assert.equal(calc({ txs, nwItems, cards: [A], cfg: { spend: 13000 } }).fund.monthly, 15000, 'กรอกเองแทนเฉพาะค่าใช้จ่ายทั่วไป');
   assert.equal(calc({ txs, nwItems: [cash(1)], cards: [A] }).fund.months, 0, 'หนี้มากกว่าเงิน ไม่ติดลบ');
   assert.equal(calc().fund.months, null);
+  const yearly = { name: 'Y', active: true, category: 'insurance', startDate: '2026-02-01', cycle: 'yearly', amountThb: 12000 };
+  assert.equal(calc({ cfg: { spend: 10000 }, subs: [yearly] }).fund.monthly, 11000, 'รายปีหาร 12 ไม่ใช่หาร 3');
+  assert.equal(calc({ cfg: { spend: 10000 }, subs: [{ ...yearly, startDate: '2026-08-01' }] }).fund.monthly, 11000, 'รอบรายปีอยู่นอก 90 วันก็ต้องนับ');
+  const paid = calc({ txs: [tx('2026-12-05', 8000), tx('2026-12-06', 12000, { subscriptionId: 's', category: 'insurance' })], subs: [yearly] }).fund;
+  assert.deepEqual([paid.monthly, paid.essential], [9000, 9000], 'เดือนที่เพิ่งตัดรายปีไม่ทำให้ค่าเฉลี่ยพุ่ง');
+  const refund = [tx('2026-12-02', 5000, { installmentId: 'i' }), tx('2026-12-03', 1000), tx('2026-12-04', 2000, { type: 'income', category: 'refund' })];
+  assert.equal(calc({ txs: refund, cfg: { spend: 10000 } }).fund.monthly, 15000, 'เงินคืนไม่กินงวดผ่อน');
   const sub = { name: 'N', active: true, startDate: '2027-01-25', cycle: 'monthly', amountThb: 300 };
   assert.equal(calc({ cfg: { spend: 1000 }, subs: [sub] }).fund.monthly, 1300, 'ยังไม่มีเดือนที่จบ → ใช้ Subscription ที่จะถึง');
 });
