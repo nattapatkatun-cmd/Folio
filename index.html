@@ -479,30 +479,6 @@ if (window._folioReady) tryAttachListeners();
     </div>
     </div>
 
-    <!-- ผู้ช่วย AI: ศูนย์รวมถาม-ตอบ -->
-    <div class="card" style="margin-bottom:14px;" id="aihCard">
-      <div class="card-title">🤖 ผู้ช่วย AI <span style="display:flex;gap:6px;align-items:center;"><button class="action" id="aihClearBtn" onclick="aihClear()" style="display:none;">ล้างแชต</button><button class="action" id="aihCloseBtn" onclick="aihCloseSheet()" aria-label="ปิดผู้ช่วย AI">✕</button></span></div>
-      <div class="aih-chips">
-        <button class="aih-chip" onclick="aihPreset('buy')">💰 เดือนนี้ควรซื้ออะไร</button>
-        <button class="aih-chip" onclick="aihPreset('health')">📊 พอร์ตตอนนี้เป็นยังไง</button>
-        <button class="aih-chip" onclick="aihPreset('news')">📰 มีข่าวอะไรกระทบพอร์ต</button>
-      </div>
-      <div class="aih-budget">งบเดือนนี้ ฿ <input id="aihBudget" type="number" min="0" step="500" inputmode="numeric" placeholder="10000"> <span class="sg-muted">ใช้กับปุ่ม 💰</span></div>
-      <div id="aihEmpty" class="sg-msub" style="margin-top:10px;line-height:1.6;">กดปุ่มด้านบน หรือพิมพ์ถามเองได้เลย เช่น "ถ้าดอลลาร์อ่อนต่อ กองไหนในพอร์ตโดนหนักสุด", "ควรเริ่ม RMF เพิ่มก่อนสิ้นปีไหม" · AI เห็นพอร์ต แผน DCA สัญญาณตลาด และรายรับรายจ่ายของคุณ ส่วนข่าวล่าสุดใช้ปุ่ม 📰 หรือเปิด 🌐 ค้นเว็บ</div>
-      <div class="aih-thread" id="aihThread"></div>
-      <label class="aih-search"><input type="checkbox" id="aihSearch" onchange="aihSetSearch(this.checked)"> 🌐 ค้นเว็บ <span class="sg-muted">เปิดเมื่อต้องการข้อมูลล่าสุด ใช้โควตามากขึ้น</span></label>
-      <div class="aih-input">
-        <textarea id="aihInput" rows="1" placeholder="พิมพ์ถามเอง หรือถามต่อจากคำตอบ…" oninput="aihAutoGrow(this)" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();aihSendTyped();}"></textarea>
-        <button id="aihSend" onclick="aihSendTyped()">ส่ง</button>
-      </div>
-      <details class="sg-howto"><summary>วิธีใช้</summary><div>
-        • ปุ่มสำเร็จรูป 3 ปุ่มครอบคลุมคำถามที่ใช้บ่อย · ถามต่อได้เรื่อย ๆ AI จำ 10 ข้อความล่าสุดของบทสนทนา<br>
-        • ทุกคำตอบเริ่มด้วย "สรุป" อ่านบรรทัดแรกก็พอ รายละเอียดอยู่ด้านล่าง · ถ้า AI ค้นข่าว จะมีลิงก์แหล่งข่าวท้ายคำตอบ<br>
-        • ปุ่ม 💰 ระบบจะเช็กว่ายอดในตารางรวมตรงกับงบไหม ถ้าไม่ตรงจะเตือน<br>
-        • AI จะไม่แนะนำขาย SSF/RMF และไม่แนะนำขายเพราะข่าวระยะสั้น · ใช้เป็นความเห็นประกอบ ตัดสินใจเองเสมอ<br>
-        • ต้องการตาราง/ตัวเลขละเอียดแบบเดิม → เปิด "เครื่องมือ AI แบบละเอียด" ท้ายหน้าภาพรวม
-      </div></details>
-    </div>
 
     <!-- AI Tools: Portfolio Analyzer + Fund Advisor — collapsible -->
     <div class="ai-section-toggle" onclick="toggleAiSection()" id="aiSectionToggle">
@@ -968,20 +944,77 @@ if (window._folioReady) tryAttachListeners();
   </main>
   <main class="page" id="page-settings">
     <div class="page-header">
-      <div class="page-greeting">จัดการการเชื่อมต่อ</div>
-      <div class="page-title">ตั้งค่า API Keys</div>
+      <div class="page-greeting">ความปลอดภัย ข้อมูล และการเชื่อมต่อ</div>
+      <div class="page-title">ตั้งค่า</div>
     </div>
 
-    <!-- ตรวจสอบ baseline ผลตอบแทนปีนี้ — อ่านอย่างเดียว ไม่เขียนทับค่าใด ๆ -->
-    <div class="card" style="margin-bottom:14px;border:1.5px solid var(--accent-light);">
-      <div class="card-title">🔍 baseline ผลตอบแทนปีนี้ <span style="font-size:10px;color:var(--text3);font-weight:400;">— ดูว่าแถบ "ความคืบหน้าสู่เป้า" คิดจากอะไร</span></div>
-      <div style="font-size:11px;color:var(--text3);line-height:1.7;margin-bottom:10px;">
-        อ่านค่าที่เก็บไว้ใน localStorage และ snapshot รายวันใน Firestore มาแสดงเฉย ๆ ไม่มีการเขียนทับ
+    <div class="card" style="margin-bottom:14px;" id="pvCard">
+      <div class="card-title">🔐 ล็อกแอปและซ่อนยอด</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">
+        ใช้นิ้ว ใบหน้า หรือ PIN ของเครื่อง ถามเมื่อเปิดแอปและเมื่อพับแอปเกิน 1 นาที<br>
+        <span style="color:var(--text3);">ตั้งแยกแต่ละเครื่อง · เป็นการล็อกหน้าจอ ไม่ใช่การเข้ารหัสข้อมูล</span>
       </div>
-      <button class="btn-ghost" style="width:100%;font-size:12px;" onclick="yoyInspectBaseline()">📖 อ่านค่าที่เก็บไว้</button>
-      <div id="yoyInspectOut" style="display:none;margin-top:12px;font-size:11.5px;line-height:1.7;"></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <button class="btn-ghost" style="font-size:12px;" id="pvLockBtn" onclick="pvLockToggle()">เปิดการล็อก</button>
+        <span id="pvLockState" role="status" style="font-size:12px;"></span>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-top:8px;min-height:44px;cursor:pointer;">
+        <input type="checkbox" id="pvVeilBox" onchange="pvVeilSet(this.checked)"> บังหน้าจอเมื่อสลับแอป (ปิดได้ถ้าใช้แบ่งจอ)
+      </label>
+      <div style="font-size:11.5px;color:var(--text3);line-height:1.6;">ซ่อนยอดเงินด้วยปุ่ม 👁️ ด้านบน · ช่องกรอกและกล่องยืนยันยังแสดงยอดจริง</div>
+    </div>
+    <div class="card" id="settingsBackup" style="margin-bottom:14px;">
+      <div class="card-title">💾 สำรองและกู้คืนข้อมูลทั้งหมด</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">
+        ไฟล์เดียวรวมพอร์ต ประวัติซื้อขาย DCA บิล Subscription บัตร งบ เป้าออม ความมั่งคั่งสุทธิ Cashflow และลดหย่อนภาษี<br>
+        <span style="color:var(--text3);">ไม่มี API key, URL และรหัสของ Sheet · ไฟล์ไม่ได้เข้ารหัส เก็บไว้ในที่ส่วนตัว</span>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="backupExport()">⬇️ สำรองเป็นไฟล์</button>
+        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="document.getElementById('bkInput').click()">⬆️ กู้คืนจากไฟล์</button>
+        <input type="file" id="bkInput" accept=".json,application/json" style="display:none;" onchange="backupPick(this.files[0]);this.value=''">
+      </div>
+      <div id="bkOut" role="status" style="font-size:12px;margin-top:8px;line-height:1.6;"></div>
+    </div>
+    <div class="card" id="settingsBill" style="margin-bottom:14px;">
+      <div class="card-title">🧾 ตั้งค่าหน้าบิล</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      <button class="btn-ghost" style="font-size:12px;" onclick="billRwOpen()">💳 สิทธิ์บัตร / รอบบิล</button>
+      <button class="btn-ghost" style="font-size:12px;" onclick="billOpenCatModal()">🏷️ หมวดที่เพิ่มเอง</button>
+    </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="btn-ghost" style="font-size:12px;" onclick="billBackupSheet()">📊 ส่งช่วงที่ดูอยู่ไป Google Sheet</button>
+        <button class="btn-ghost" style="font-size:12px;" onclick="billExportCsv()">⬇️ ดาวน์โหลด CSV ทั้งหมด</button>
+        <button class="btn-ghost" style="font-size:12px;" onclick="document.getElementById('billCsvInput').click()">⬆️ นำเข้า CSV</button>
+        <input type="file" id="billCsvInput" accept=".csv,text/csv,text/plain" style="display:none;" onchange="billImportCsvFile(this.files[0]);this.value=''">
+      </div>
+      <div class="form-group">
+        <label class="form-label">ชื่อบัญชีของคุณ (ช่วย AI แยกว่าเงินเข้าหรือออก)</label>
+        <input class="form-input" id="billOwnerNames" placeholder="เช่น ณัฐพัฒน์, NATTAPAT" onchange="billSaveOwner(this.value)">
+      </div>
+      <div class="form-group" style="margin-top:10px;">
+        <label class="form-label">บัตรเครดิตของคุณ (ใส่เลข 4 ตัวท้ายช่วยให้ AI จับคู่แม่นขึ้น — เก็บเฉพาะ 4 ตัว)</label>
+        <div id="billCardChips" style="display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px;"></div>
+        <div style="display:flex;gap:6px;">
+          <input class="form-input" id="billCardNew" placeholder="ชื่อบัตร เช่น KTC" style="flex:1;min-width:0;" onkeydown="if(event.key==='Enter')billAddCardFromInput()">
+          <input class="form-input" id="billCardNewLast4" inputmode="numeric" maxlength="4" placeholder="เลขท้าย 4 ตัว" style="width:110px;flex:none;min-width:0;" onkeydown="if(event.key==='Enter')billAddCardFromInput()">
+          <button class="btn-primary" style="flex:none;padding:8px 14px;font-size:12px;" onclick="billAddCardFromInput()">+ เพิ่มบัตร</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:11.5px;color:var(--text2);flex-wrap:wrap;">
+          ค่าธรรมเนียมแปลงสกุลเงิน (ใช้จ่ายต่างประเทศ) เริ่มต้น
+          <input class="form-input" id="billFxFeeDefault" type="number" step="0.1" min="0" max="10" style="width:70px;padding:5px 8px;" onchange="billSaveDefaultFee(this.value)"> %
+          <span style="color:var(--text3);">· แตะชื่อบัตรด้านบนเพื่อตั้งแยกรายใบ</span>
+        </div>
+      </div>
+      <div style="font-size:10.5px;color:var(--text3);line-height:1.7;margin-top:10px;">
+        🔒 รูปสลิปถูกส่งไปให้ Gemini อ่าน (ไม่ได้ประมวลผลในเครื่อง) และ<strong>ไม่ถูกเก็บ</strong> — Firestore เก็บเฉพาะข้อมูลที่อ่านได้ (วันที่ ยอด หมวด ร้าน เลขอ้างอิง)<br>
+        📲 แชร์ screenshot เข้า Folio ได้จากเมนู Share บน Android (ต้องติดตั้ง Folio เป็นแอปก่อน)
+      </div>
     </div>
 
+    <!-- ตั้งครั้งเดียวจบ: พับไว้ ค่าที่ซ่อนอยู่ยังโหลดและบันทึกได้ตามปกติ -->
+    <details class="set-adv" id="settingsAdvanced">
+    <summary>🔧 การเชื่อมต่อและตั้งค่าขั้นสูง<small>Worker · API key · Google Sheets · ล็อกข้อมูล · ตรวจการเชื่อมต่อ</small></summary>
     <!-- เฟส 4 (แอป): key อยู่ที่ Worker -->
     <div class="card" style="margin-bottom:14px;border:1.5px solid var(--accent-light);" id="wkCard">
       <div class="card-title">☁️ เก็บ API key ไว้ที่ Worker <span style="font-size:10px;color:var(--text3);font-weight:400;">— แทนการเก็บในเครื่อง</span></div>
@@ -1012,52 +1045,6 @@ if (window._folioReady) tryAttachListeners();
         <div class="form-group"><label class="form-label">Key 4 (สำรอง)</label><input class="form-input" id="cfg-gemini-3" placeholder="AIzaSy..."></div>
       </div>
       <div id="aiUsage" style="font-size:12px;color:var(--text2);line-height:1.7;margin-top:8px;"></div>
-    </div>
-
-    <!-- เฟส 1 (แอป): ล็อกข้อมูล — ปุ่มตรวจอ่านอย่างเดียว -->
-    <div class="card" style="margin-bottom:14px;" id="pvCard">
-      <div class="card-title">🔐 ล็อกแอปและซ่อนยอด</div>
-      <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">
-        ใช้นิ้ว ใบหน้า หรือ PIN ของเครื่อง ถามเมื่อเปิดแอปและเมื่อพับแอปเกิน 1 นาที<br>
-        <span style="color:var(--text3);">ตั้งแยกแต่ละเครื่อง · เป็นการล็อกหน้าจอ ไม่ใช่การเข้ารหัสข้อมูล</span>
-      </div>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-        <button class="btn-ghost" style="font-size:12px;" id="pvLockBtn" onclick="pvLockToggle()">เปิดการล็อก</button>
-        <span id="pvLockState" role="status" style="font-size:12px;"></span>
-      </div>
-      <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-top:8px;min-height:44px;cursor:pointer;">
-        <input type="checkbox" id="pvVeilBox" onchange="pvVeilSet(this.checked)"> บังหน้าจอเมื่อสลับแอป (ปิดได้ถ้าใช้แบ่งจอ)
-      </label>
-      <div style="font-size:11.5px;color:var(--text3);line-height:1.6;">ซ่อนยอดเงินด้วยปุ่ม 👁️ ด้านบน · ช่องกรอกและกล่องยืนยันยังแสดงยอดจริง</div>
-    </div>
-    <div class="card" style="margin-bottom:14px;border:1.5px solid var(--accent-light);" id="secCard">
-      <div class="card-title">🔒 ล็อกข้อมูลให้เข้าได้เฉพาะคุณ</div>
-      <div style="font-size:12px;color:var(--text2);line-height:1.7;">
-        <strong>1. Firestore</strong> — คัดลอก rules นี้ (มี UID ของบัญชีที่ล็อกอินอยู่แล้ว) → <a href="https://console.firebase.google.com/project/folio-5fcd0/firestore/rules" target="_blank" rel="noopener" style="color:var(--accent);">Firebase Console → Rules</a> → วางทับ → Publish → กดตรวจ
-      </div>
-      <pre id="secRules" style="margin:8px 0;background:#1e1e1e;color:#d4d4d4;border-radius:8px;padding:12px;font-size:11px;line-height:1.6;white-space:pre-wrap;word-break:break-word;"></pre>
-      <div style="display:flex;gap:8px;">
-        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="copyFirebaseRules()">📋 คัดลอก rules</button>
-        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="secCheckFirestore()">🔍 ตรวจ Firestore</button>
-      </div>
-      <div id="secFsOut" role="status" style="font-size:12px;margin-top:6px;line-height:1.6;"></div>
-      <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-top:14px;">
-        <strong>2. Portfolio Sheet</strong> — ทำหลังข้อ 1 ผ่านแล้ว
-        <ol style="margin:4px 0 8px 18px;padding:0;">
-          <li>กด "คัดลอกรหัส" (ได้ 2 บรรทัด มีรหัสลับ อย่าเผยแพร่)</li>
-          <li>เปิด Sheet → Extensions → Apps Script หาบรรทัด <code>const API_TOKEN</code> และ <code>const ENFORCE_TOKEN</code> แล้ววางแทน<strong>เฉพาะ 2 บรรทัดนี้</strong> ส่วนอื่นห้ามลบ แล้วบันทึก</li>
-          <li>Deploy → <strong>Manage deployments</strong> → ✏️ → Version: <strong>New version</strong> → Deploy (อย่าสร้าง deployment ใหม่ เพราะ URL จะเปลี่ยนและตัวเก่ายังเปิดอยู่)</li>
-          <li>กดตรวจ แล้ว Archive deployment อื่นที่ไม่ใช้แล้ว เพราะตัวเก่ายังเปิดอยู่และไม่ตรวจรหัส</li>
-        </ol>
-      </div>
-      <div style="display:flex;gap:8px;">
-        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="secCopySheetScript()">📋 คัดลอกรหัส</button>
-        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="secCheckSheet()">🔍 ตรวจ Sheet</button>
-      </div>
-      <div id="secSheetOut" role="status" style="font-size:12px;margin-top:6px;line-height:1.6;"></div>
-      <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.6;">
-        ถ้ามีบริการอื่นที่ใช้ token เดิมกับ Sheet นี้ ต้องเปลี่ยนเป็นรหัสใหม่ด้วย · Sheet ใหม่ที่ยังไม่มีสคริปต์: <a href="#" onclick="secCopySheetScript(true);return false;" style="color:var(--accent);">คัดลอกโค้ดเต็ม</a> (ห้ามวางทับสคริปต์เดิม)
-      </div>
     </div>
 
     <!-- SET Proxy — hardcoded -->
@@ -1110,6 +1097,37 @@ if (window._folioReady) tryAttachListeners();
       <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.7;">โค้ด Apps Script อยู่ในหัวข้อ 🔒 ล็อกข้อมูลให้เข้าได้เฉพาะคุณ</div>
     </div>
 
+    <!-- เฟส 1 (แอป): ล็อกข้อมูล — ปุ่มตรวจอ่านอย่างเดียว -->
+    <div class="card" style="margin-bottom:14px;border:1.5px solid var(--accent-light);" id="secCard">
+      <div class="card-title">🔒 ล็อกข้อมูลให้เข้าได้เฉพาะคุณ</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;">
+        <strong>1. Firestore</strong> — คัดลอก rules นี้ (มี UID ของบัญชีที่ล็อกอินอยู่แล้ว) → <a href="https://console.firebase.google.com/project/folio-5fcd0/firestore/rules" target="_blank" rel="noopener" style="color:var(--accent);">Firebase Console → Rules</a> → วางทับ → Publish → กดตรวจ
+      </div>
+      <pre id="secRules" style="margin:8px 0;background:#1e1e1e;color:#d4d4d4;border-radius:8px;padding:12px;font-size:11px;line-height:1.6;white-space:pre-wrap;word-break:break-word;"></pre>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="copyFirebaseRules()">📋 คัดลอก rules</button>
+        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="secCheckFirestore()">🔍 ตรวจ Firestore</button>
+      </div>
+      <div id="secFsOut" role="status" style="font-size:12px;margin-top:6px;line-height:1.6;"></div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-top:14px;">
+        <strong>2. Portfolio Sheet</strong> — ทำหลังข้อ 1 ผ่านแล้ว
+        <ol style="margin:4px 0 8px 18px;padding:0;">
+          <li>กด "คัดลอกรหัส" (ได้ 2 บรรทัด มีรหัสลับ อย่าเผยแพร่)</li>
+          <li>เปิด Sheet → Extensions → Apps Script หาบรรทัด <code>const API_TOKEN</code> และ <code>const ENFORCE_TOKEN</code> แล้ววางแทน<strong>เฉพาะ 2 บรรทัดนี้</strong> ส่วนอื่นห้ามลบ แล้วบันทึก</li>
+          <li>Deploy → <strong>Manage deployments</strong> → ✏️ → Version: <strong>New version</strong> → Deploy (อย่าสร้าง deployment ใหม่ เพราะ URL จะเปลี่ยนและตัวเก่ายังเปิดอยู่)</li>
+          <li>กดตรวจ แล้ว Archive deployment อื่นที่ไม่ใช้แล้ว เพราะตัวเก่ายังเปิดอยู่และไม่ตรวจรหัส</li>
+        </ol>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="secCopySheetScript()">📋 คัดลอกรหัส</button>
+        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="secCheckSheet()">🔍 ตรวจ Sheet</button>
+      </div>
+      <div id="secSheetOut" role="status" style="font-size:12px;margin-top:6px;line-height:1.6;"></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.6;">
+        ถ้ามีบริการอื่นที่ใช้ token เดิมกับ Sheet นี้ ต้องเปลี่ยนเป็นรหัสใหม่ด้วย · Sheet ใหม่ที่ยังไม่มีสคริปต์: <a href="#" onclick="secCopySheetScript(true);return false;" style="color:var(--accent);">คัดลอกโค้ดเต็ม</a> (ห้ามวางทับสคริปต์เดิม)
+      </div>
+    </div>
+
     <!-- Status indicators -->
     <div class="card" style="margin-bottom:14px;">
       <div class="card-title">สถานะการเชื่อมต่อ</div>
@@ -1117,59 +1135,21 @@ if (window._folioReady) tryAttachListeners();
     </div>
 
     <!-- Save button -->
-    <div style="display:flex;gap:10px;">
+    <div style="display:flex;gap:10px;margin-bottom:14px;">
       <button class="btn-primary" style="flex:1;" onclick="saveSettings()">💾 บันทึกทุก Key</button>
       <button class="btn-ghost" onclick="testConnections()" style="flex:1;">🔌 ทดสอบการเชื่อมต่อ</button>
     </div>
-    <!-- ตั้งค่าหน้าบิล (ย้ายมาจาก modal ในหน้าบิล) -->
-    <div class="card" id="settingsBackup" style="margin-top:14px;">
-      <div class="card-title">💾 สำรองและกู้คืนข้อมูลทั้งหมด</div>
-      <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">
-        ไฟล์เดียวรวมพอร์ต ประวัติซื้อขาย DCA บิล Subscription บัตร งบ และเป้าออม<br>
-        <span style="color:var(--text3);">ไม่มี API key, URL และรหัสของ Sheet · ไฟล์ไม่ได้เข้ารหัส เก็บไว้ในที่ส่วนตัว</span>
+
+    <!-- ตรวจสอบ baseline ผลตอบแทนปีนี้ — อ่านอย่างเดียว ไม่เขียนทับค่าใด ๆ -->
+    <div class="card" style="margin-bottom:14px;border:1.5px solid var(--accent-light);">
+      <div class="card-title">🔍 baseline ผลตอบแทนปีนี้ <span style="font-size:10px;color:var(--text3);font-weight:400;">— ดูว่าแถบ "ความคืบหน้าสู่เป้า" คิดจากอะไร</span></div>
+      <div style="font-size:11px;color:var(--text3);line-height:1.7;margin-bottom:10px;">
+        อ่านค่าที่เก็บไว้ใน localStorage และ snapshot รายวันใน Firestore มาแสดงเฉย ๆ ไม่มีการเขียนทับ
       </div>
-      <div style="display:flex;gap:8px;">
-        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="backupExport()">⬇️ สำรองเป็นไฟล์</button>
-        <button class="btn-ghost" style="flex:1;font-size:12px;" onclick="document.getElementById('bkInput').click()">⬆️ กู้คืนจากไฟล์</button>
-        <input type="file" id="bkInput" accept=".json,application/json" style="display:none;" onchange="backupPick(this.files[0]);this.value=''">
-      </div>
-      <div id="bkOut" role="status" style="font-size:12px;margin-top:8px;line-height:1.6;"></div>
+      <button class="btn-ghost" style="width:100%;font-size:12px;" onclick="yoyInspectBaseline()">📖 อ่านค่าที่เก็บไว้</button>
+      <div id="yoyInspectOut" style="display:none;margin-top:12px;font-size:11.5px;line-height:1.7;"></div>
     </div>
-    <div class="card" id="settingsBill" style="margin-top:14px;">
-      <div class="card-title">🧾 ตั้งค่าหน้าบิล</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-      <button class="btn-ghost" style="font-size:12px;" onclick="billRwOpen()">💳 สิทธิ์บัตร / รอบบิล</button>
-      <button class="btn-ghost" style="font-size:12px;" onclick="billOpenCatModal()">🏷️ หมวดที่เพิ่มเอง</button>
-    </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-        <button class="btn-ghost" style="font-size:12px;" onclick="billBackupSheet()">📊 ส่งช่วงที่ดูอยู่ไป Google Sheet</button>
-        <button class="btn-ghost" style="font-size:12px;" onclick="billExportCsv()">⬇️ ดาวน์โหลด CSV ทั้งหมด</button>
-        <button class="btn-ghost" style="font-size:12px;" onclick="document.getElementById('billCsvInput').click()">⬆️ นำเข้า CSV</button>
-        <input type="file" id="billCsvInput" accept=".csv,text/csv,text/plain" style="display:none;" onchange="billImportCsvFile(this.files[0]);this.value=''">
-      </div>
-      <div class="form-group">
-        <label class="form-label">ชื่อบัญชีของคุณ (ช่วย AI แยกว่าเงินเข้าหรือออก)</label>
-        <input class="form-input" id="billOwnerNames" placeholder="เช่น ณัฐพัฒน์, NATTAPAT" onchange="billSaveOwner(this.value)">
-      </div>
-      <div class="form-group" style="margin-top:10px;">
-        <label class="form-label">บัตรเครดิตของคุณ (ใส่เลข 4 ตัวท้ายช่วยให้ AI จับคู่แม่นขึ้น — เก็บเฉพาะ 4 ตัว)</label>
-        <div id="billCardChips" style="display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px;"></div>
-        <div style="display:flex;gap:6px;">
-          <input class="form-input" id="billCardNew" placeholder="ชื่อบัตร เช่น KTC" style="flex:1;min-width:0;" onkeydown="if(event.key==='Enter')billAddCardFromInput()">
-          <input class="form-input" id="billCardNewLast4" inputmode="numeric" maxlength="4" placeholder="เลขท้าย 4 ตัว" style="width:110px;flex:none;min-width:0;" onkeydown="if(event.key==='Enter')billAddCardFromInput()">
-          <button class="btn-primary" style="flex:none;padding:8px 14px;font-size:12px;" onclick="billAddCardFromInput()">+ เพิ่มบัตร</button>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:11.5px;color:var(--text2);flex-wrap:wrap;">
-          ค่าธรรมเนียมแปลงสกุลเงิน (ใช้จ่ายต่างประเทศ) เริ่มต้น
-          <input class="form-input" id="billFxFeeDefault" type="number" step="0.1" min="0" max="10" style="width:70px;padding:5px 8px;" onchange="billSaveDefaultFee(this.value)"> %
-          <span style="color:var(--text3);">· แตะชื่อบัตรด้านบนเพื่อตั้งแยกรายใบ</span>
-        </div>
-      </div>
-      <div style="font-size:10.5px;color:var(--text3);line-height:1.7;margin-top:10px;">
-        🔒 รูปสลิปถูกส่งไปให้ Gemini อ่าน (ไม่ได้ประมวลผลในเครื่อง) และ<strong>ไม่ถูกเก็บ</strong> — Firestore เก็บเฉพาะข้อมูลที่อ่านได้ (วันที่ ยอด หมวด ร้าน เลขอ้างอิง)<br>
-        📲 แชร์ screenshot เข้า Folio ได้จากเมนู Share บน Android (ต้องติดตั้ง Folio เป็นแอปก่อน)
-      </div>
-    </div>
+    </details>
   </main>
 
 <!-- แถบเมนูล่าง (มือถือ ≤779px) -->
@@ -1780,6 +1760,30 @@ if (window._folioReady) tryAttachListeners();
 <div class="bill-undo" id="billUndo" role="status"><span id="billUndoMsg"></span><button id="billUndoBtn" onclick="billUndoRun()">เลิกทำ</button></div>
 
 <div class="aih-backdrop" id="aihBackdrop" onclick="aihCloseSheet()"></div>
+<!-- ผู้ช่วย AI: แผงเดียวเปิดทับหน้าไหนก็ได้ (ต้องอยู่นอก .page ไม่งั้นหายไปกับหน้าที่ซ่อนอยู่) -->
+<div class="card" id="aihCard" role="dialog" aria-label="ผู้ช่วย AI">
+  <div class="card-title">🤖 ผู้ช่วย AI <span style="display:flex;gap:6px;align-items:center;"><button class="action" id="aihClearBtn" onclick="aihClear()" style="display:none;">ล้างแชต</button><button class="action" id="aihCloseBtn" onclick="aihCloseSheet()" aria-label="ปิดผู้ช่วย AI">✕</button></span></div>
+  <div class="aih-chips">
+    <button class="aih-chip" onclick="aihPreset('buy')">💰 เดือนนี้ควรซื้ออะไร</button>
+    <button class="aih-chip" onclick="aihPreset('health')">📊 พอร์ตตอนนี้เป็นยังไง</button>
+    <button class="aih-chip" onclick="aihPreset('news')">📰 มีข่าวอะไรกระทบพอร์ต</button>
+  </div>
+  <div class="aih-budget">งบเดือนนี้ ฿ <input id="aihBudget" type="number" min="0" step="500" inputmode="numeric" placeholder="10000"> <span class="sg-muted">ใช้กับปุ่ม 💰</span></div>
+  <div id="aihEmpty" class="sg-msub" style="margin-top:10px;line-height:1.6;">กดปุ่มด้านบน หรือพิมพ์ถามเองได้เลย เช่น "ถ้าดอลลาร์อ่อนต่อ กองไหนในพอร์ตโดนหนักสุด", "ควรเริ่ม RMF เพิ่มก่อนสิ้นปีไหม" · AI เห็นพอร์ต แผน DCA สัญญาณตลาด รายรับรายจ่าย ความมั่งคั่งสุทธิ เงินล่วงหน้า 90 วัน และภาษีที่คุณกรอกไว้ ส่วนข่าวล่าสุดใช้ปุ่ม 📰 หรือเปิด 🌐 ค้นเว็บ</div>
+  <div class="aih-thread" id="aihThread"></div>
+  <label class="aih-search"><input type="checkbox" id="aihSearch" onchange="aihSetSearch(this.checked)"> 🌐 ค้นเว็บ <span class="sg-muted">เปิดเมื่อต้องการข้อมูลล่าสุด ใช้โควตามากขึ้น</span></label>
+  <div class="aih-input">
+    <textarea id="aihInput" rows="1" placeholder="พิมพ์ถามเอง หรือถามต่อจากคำตอบ…" oninput="aihAutoGrow(this)" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();aihSendTyped();}"></textarea>
+    <button id="aihSend" onclick="aihSendTyped()">ส่ง</button>
+  </div>
+  <details class="sg-howto"><summary>วิธีใช้</summary><div>
+    • ปุ่มสำเร็จรูป 3 ปุ่มครอบคลุมคำถามที่ใช้บ่อย · ถามต่อได้เรื่อย ๆ AI จำ 10 ข้อความล่าสุดของบทสนทนา<br>
+    • ทุกคำตอบเริ่มด้วย "สรุป" อ่านบรรทัดแรกก็พอ รายละเอียดอยู่ด้านล่าง · ถ้า AI ค้นข่าว จะมีลิงก์แหล่งข่าวท้ายคำตอบ<br>
+    • ปุ่ม 💰 ระบบจะเช็กว่ายอดในตารางรวมตรงกับงบไหม ถ้าไม่ตรงจะเตือน<br>
+    • AI จะไม่แนะนำขาย SSF/RMF/Thai ESG และไม่แนะนำขายเพราะข่าวระยะสั้น · ใช้เป็นความเห็นประกอบ ตัดสินใจเองเสมอ<br>
+    • ต้องการตาราง/ตัวเลขละเอียดแบบเดิม → เปิด "เครื่องมือ AI แบบละเอียด" ท้ายหน้าภาพรวม
+  </div></details>
+</div>
 <script src="js/bill-core.js"></script>
 <script src="js/portfolio.js"></script>
 <!-- Chart.js -->

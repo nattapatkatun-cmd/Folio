@@ -543,7 +543,7 @@ test('เฟส5: แถบเตือนโปรหมดอายุ — ใ
     assert.equal(await p.evaluate(() => { localStorage.removeItem('folio_bill_card_profiles'); billRender(); return 1; }), 1);
   });
 });
-test('เฟส5: AI แชตเดียว — ปุ่มลัดบัตร/บิลเปิดแชตหน้าแรกพร้อมคำถามตั้งต้นและบริบทที่ถูกต้อง', async p => {
+test('เฟส5: AI แชตเดียว — ปุ่มลัดบัตร/บิลเปิดแชตทับหน้าเดิมพร้อมคำถามตั้งต้นและบริบทที่ถูกต้อง', async p => {
   await p.evaluate(() => { localStorage.removeItem('folio_aiHubThread'); aihThread = []; });
   await mockGemini(p);
   assert.equal(await p.evaluate(() => [typeof rwcAsk, typeof rwcRender, !!document.getElementById('rwcThread'), !!document.getElementById('rwcInput'), !!document.getElementById('billAiResult')].join()), 'undefined,undefined,false,false,false');
@@ -551,7 +551,7 @@ test('เฟส5: AI แชตเดียว — ปุ่มลัดบัต
   await go(p, 'cards');
   const q1 = (await p.locator('#rwcCard .rwc-chip').first().innerText()).trim();
   await p.locator('#rwcCard .rwc-chip').first().click(); await aihIdle(p); await p.waitForTimeout(100);
-  assert.equal(await p.evaluate(() => document.getElementById('page-overview').classList.contains('active')), true);
+  assert.equal(await p.evaluate(() => document.getElementById('page-bills').classList.contains('active') && billState.tab), 'cards', 'แชตเปิดทับหน้าเดิม ไม่พากลับหน้าแรก'); assert.equal(await vis(p, '#aihCard'), true);
   let calls = await p.evaluate(() => window._calls);
   assert.equal(calls.length, 1);
   assert.ok(calls[0].sys.includes('[บัตร]') && calls[0].sys.includes('แนะนำ: <ชื่อบัตร>') && calls[0].sys.includes('ข้อมูลบัตรเครดิต/สิทธิ์'), 'บริบทบัตร');
@@ -565,7 +565,7 @@ test('เฟส5: AI แชตเดียว — ปุ่มลัดบัต
   assert.equal(calls.length, 2);
   assert.ok(calls[1].sys.includes('รายรับ-รายจ่ายจริงจากสลิป/บิล') && !calls[1].sys.includes('[บัตร]'), 'บริบทบิลต้องมี และไม่มีบริบทบัตร');
   assert.ok(calls[1].last.includes('## จุดรั่วไหล'));
-  // พิมพ์ถามเองที่หน้าแรก = บริบททั่วไป
+  // พิมพ์ถามเอง = บริบททั่วไป
   await p.fill('#aihInput', 'ทดสอบถามเอง'); await p.click('#aihSend'); await aihIdle(p); await p.waitForTimeout(100);
   calls = await p.evaluate(() => window._calls);
   assert.equal(calls.length, 3); assert.ok(!calls[2].sys.includes('[บัตร]'));
@@ -598,7 +598,7 @@ test('โควตา AI: แชตไม่ค้นเว็บจนกว่
   await sw.check(); assert.equal((await ask()).web, true);
   assert.equal(await p.evaluate(() => localStorage.getItem('folio_aiSearchOff')), null, 'เปิดเอง = ลองค้นใหม่ได้');
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '-chat.png' });
-  await p.evaluate(() => { aihCloseSheet(); localStorage.removeItem('folio_aiUsage'); geminiCount('gemini-3.6-flash'); geminiCount('gemini-2.5-flash'); geminiCount('gemini-2.5-flash'); showPage('settings'); });
+  await p.evaluate(() => { aihCloseSheet(); localStorage.removeItem('folio_aiUsage'); geminiCount('gemini-3.6-flash'); geminiCount('gemini-2.5-flash'); geminiCount('gemini-2.5-flash'); showPage('settings'); document.getElementById('settingsAdvanced').open = true; });
   assert.match(await p.innerText('#aiUsage'), /วันนี้ 3 ครั้ง \(3\.6-flash 1 · 2\.5-flash 2\)/);
   if (process.env.SHOT) await p.locator('#aiUsage').locator('..').screenshot({ path: process.env.SHOT + '-set.png' });
   await p.evaluate(() => { ['folio_aiHubThread', 'folio_aih_search', 'folio_aiUsage'].forEach(k => localStorage.removeItem(k)); aihThread = []; document.getElementById('aihSearch').checked = false; });
@@ -1106,7 +1106,7 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       assert.equal(r.applied, 0); assert.match(r.bill, /รหัสไม่ตรง/); assert.ok(!/ส่งแล้ว|✅/.test(r.bill));
       await s.p.evaluate(async () => { const g = FB.getAll; FB.getAll = async () => { throw new Error('permission-denied'); }; await secCheckFirestore(); FB.getAll = g; });
       assert.match(await txt('secFsOut'), /UID ใน rules ไม่ตรง/);
-      await s.p.evaluate(() => showPage('settings')); await s.p.locator('#secCard').scrollIntoViewIfNeeded();
+      await s.p.evaluate(() => { showPage('settings'); document.getElementById('settingsAdvanced').open = true; }); await s.p.locator('#secCard').scrollIntoViewIfNeeded();
       if (process.env.SHOT) await s.p.locator('#secCard').screenshot({ path: process.env.SHOT });
       assert.ok(await key());
       await Promise.all([s.p.waitForNavigation(), s.p.evaluate(() => { FBAuth.signOut(); })]); await s.p.waitForTimeout(500);
@@ -1484,6 +1484,42 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       assert.equal((await docs('cashflow_items')).length, 1); assert.equal(await al.count(), 0);
       assert.deepEqual(s.errors, []); passed++; console.log('PASS แอปเฟส 7: Cashflow ' + width + 'px');
     } catch (e) { failed++; console.log('FAIL แอปเฟส 7 ' + width, (e.stack || e.message).split('\n').slice(0, 12).join(' ')); }
+    errors.push(...s.errors); await s.b.close();
+  }));
+  // ───────── AI เห็นความมั่งคั่ง/Cashflow/ภาษี · แผงเปิดทับหน้าเดิม · หน้าตั้งค่าเรียงใหม่ ─────────
+  await Promise.all([[360, 800], [390, 844], [680, 760]].map(async ([width, height]) => {
+    const B = 'users/nattapat/', s = await lib.open({ width, height }, '', { fake: {} }), p = s.p, ctx = () => p.evaluate(() => aihContext(''));
+    try {
+      const fixed = iso => p.evaluate(d => { window.todayISO = () => d; }, iso);
+      await fixed('2027-05-10');
+      let c = await ctx(); assert.ok(!/ความมั่งคั่งสุทธิ|วันข้างหน้า|ภาษีเงินได้/.test(c), 'ไม่มีข้อมูล = ไม่ส่ง');
+      await p.evaluate(async () => {
+        await FB.add('networth_items', { kind: 'savings', name: 'ก', value: 300000, asOf: '2027-05-10' }); await FB.add('networth_items', { kind: 'loan', name: 'ข', value: 50000, asOf: '2027-05-10' });
+        await FB.add('cashflow_items', { type: 'out', name: 'ใหญ่', amount: 350000, date: '2027-06-01', repeat: 'once' }); await FB.setDoc('settings', 'cashflow', { spend: 50000 }); cfState.cfg.spend = 50000;
+        for (const [y, income] of [[2569, 900000], [2570, 1000000]]) await FB.replace('tax_years', String(y), { year: y, income, withheld: null, sso: 10500, pvd: 0, gpf: 0, spouse: false, child: 0, child2: 0, parent: 0, disabled: 0 });
+        state.holdings = [['K-ESGSI-THAIESG', 'fund', ''], ['B-TESGX', 'fund', ''], ['KKP RMF', 'fund', ''], ['OLD-SSF', 'fund', 'SSF'], ['K-USA', 'fund', ''], ['TESG', 'us', '']].map(([name, type, taxType], i) => ({ id: 'h' + i, name, ticker: name, type, taxType, taxYear: 2016, shares: 1, avgPrice: 1, currency: 'THB' }));
+      }); await p.waitForTimeout(100);
+      c = await ctx();
+      assert.match(c, /ความมั่งคั่งสุทธิ ฿250,006 \(สินทรัพย์รวม ฿300,006 − หนี้รวม ฿50,000\)/); assert.match(c, /วันข้างหน้า[^\n]*ต่ำสุด −฿[\d,]+ วันที่ 2027-08-08 · อาจติดลบตั้งแต่วันที่ 2027-06-01/); assert.match(c, /อยู่ได้ 6 เดือน เป้า 6 เดือน ถึงเป้าแล้ว/);
+      assert.match(c, /ปีภาษี 2570 \(ปีนี้\): ฐานภาษีสูงสุด 20%/); assert.match(c, /- RMF เหลือสิทธิ ฿300,000 ถ้าใช้เต็มภาษีลดอีกประมาณ ฿\d/); assert.match(c, /- Thai ESG เหลือสิทธิ ฿100,000 /); assert.equal(c.match(/เหลือสิทธิ/g).length, 2, 'ปีที่แล้วซื้อเพิ่มไม่ได้ ห้ามบอกสิทธิที่เหลือ');
+      assert.deepEqual(await p.evaluate(() => taxLockedAssetNames()), ['K-ESGSI-THAIESG', 'B-TESGX', 'KKP RMF']);
+      await p.evaluate(() => { taxState.itemsLoaded = false; nwState.itemsLoaded = false; }); assert.ok(!/ความมั่งคั่งสุทธิ|ภาษีเงินได้/.test(await ctx()), 'โหลดไม่ครบ = ไม่ส่ง'); await p.evaluate(() => { taxState.itemsLoaded = true; nwState.itemsLoaded = true; });
+      // แผง AI เปิดทับหน้าเดิม ตำแหน่งเลื่อนไม่เปลี่ยน
+      await p.evaluate(() => { window.callGemini = async () => ({ candidates: [{ content: { parts: [{ text: 'สรุป: ยอด ฿12,345' }] } }] }); showPage('settings'); scrollTo(0, 200); });
+      const y = await p.evaluate(() => scrollY); assert.ok(y > 100);
+      await p.click('#aiTopBtn'); await p.fill('#aihInput', 'ถาม'); await p.click('#aihSend'); await p.waitForFunction(() => !aihBusy); await p.waitForTimeout(500);
+      const box = await rect(p, '#aihCard'); assert.ok(box.x >= 0 && box.r <= width && box.y >= 0 && box.b <= height, JSON.stringify(box));
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#aihCard button, #aihCard summary')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.textContent)), []);
+      await p.evaluate(() => pvToggle()); await p.waitForTimeout(80); assert.ok(!/12,345/.test(await p.innerText('#aihThread'))); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/ai-' + width + '.png' }); await p.evaluate(() => pvToggle());
+      await p.click('#aihCloseBtn'); assert.equal(await p.evaluate(() => scrollY), y); assert.equal(await vis(p, '#page-settings'), true);
+      // หน้าตั้งค่า: ของใช้บ่อยอยู่บน ที่เหลือพับไว้ แต่ค่ายังบันทึกได้
+      await p.evaluate(() => scrollTo(0, 0)); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/set-' + width + '.png', fullPage: true });
+      const ys = []; for (const q of ['#pvCard', '#settingsBackup', '#settingsBill', '#settingsAdvanced']) ys.push((await rect(p, q)).y); assert.deepEqual(ys, ys.slice().sort((a, b) => a - b));
+      const wk = p.locator('#wkCheckBtn'); assert.equal(await wk.isVisible(), false); await p.click('#settingsAdvanced > summary'); assert.equal(await wk.isVisible(), true);
+      assert.deepEqual(await p.evaluate(() => ['#wkCard', '#cfg-gemini-0', '#cfg-av-0', '#cfg-sheets', '#cfg-portfolio-sheet', '#secCard', '#apiStatus', '[onclick="saveSettings()"]', '[onclick="yoyInspectBaseline()"]'].filter(q => !document.querySelector('#settingsAdvanced ' + q))), []);
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/adv-' + width + '.png', fullPage: true });
+      assert.deepEqual(s.errors, []); passed++; console.log('PASS AI ครบข้อมูล แผงเปิดทับ หน้าตั้งค่า ' + width + 'px');
+    } catch (e) { failed++; console.log('FAIL AI/ตั้งค่า ' + width, (e.stack || e.message).split('\n').slice(0, 12).join(' ')); }
     errors.push(...s.errors); await s.b.close();
   }));
   // ───────── แอปเฟส 8: ลดหย่อนภาษี (window.FB ของจริง + Firebase จำลอง) ─────────

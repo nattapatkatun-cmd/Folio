@@ -553,7 +553,7 @@ function sgPromptLines() {
       lines.push('- ' + s.label + ': RSI 1D/1W/1M = ' + [s.rsiD, s.rsiW, s.rsiM].map(v => v == null ? '-' : v.toFixed(0)).join('/') +
         ', เทียบ EMA200 ' + (s.vsEma200 == null ? '-' : sgPct(s.vsEma200, 1)) + (s.buy ? ' → สัญญาณ "ซื้อเพิ่ม" (RSI-W<30 หรือ ต่ำกว่า EMA200)' : '') + ' (ข้อมูล ' + s.asOf + ')');
     });
-    lines.push('กติกา: ใช้สัญญาณนี้ปรับน้ำหนัก DCA เท่านั้น ห้ามแนะนำขาย SSF/RMF เพราะสัญญาณเทคนิค');
+    lines.push('กติกา: ใช้สัญญาณนี้ปรับน้ำหนัก DCA เท่านั้น ห้ามแนะนำขาย SSF/RMF/Thai ESG เพราะสัญญาณเทคนิค');
   }
   const M = window._sgMacro;
   if (M) {

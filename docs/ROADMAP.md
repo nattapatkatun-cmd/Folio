@@ -29,7 +29,7 @@
 | `js/rewards.js` | สิทธิ์บัตร: โปรไฟล์/รอบบิล/คะแนน/อันดับ/กระทบยอด statement |
 | `js/bill.js` | Bill Manager: หมวด, `billState`, หน้า/แท็บ, ฟอร์มบันทึก, Gemini อ่านสลิป, ผ่อน/Subscription, สำรอง/นำเข้า CSV, แจ้งเตือน |
 | `js/signals.js` | แดชบอร์ดสัญญาณตลาด |
-| `js/ai.js` | ผู้ช่วย AI หน้าแรก (`aih*`) |
+| `js/ai.js` | ผู้ช่วย AI แผงเดียวเปิดทับทุกหน้า (`aih*`) |
 
 ลำดับโหลดใน `index.html` ห้ามสลับ (ตรวจโดย `tests/structure.test.js`) — ไฟล์เพิ่ม/เปลี่ยนชื่อต้องใส่ใน `SHELL` ของ `sw.js` และเปลี่ยนชื่อ `CACHE`
 
