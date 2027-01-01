@@ -52,13 +52,17 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 data class Screen(
     val access: Access, val albums: List<AlbumRow>, val picked: Set<String>, val waiting: Int, val canRepeat: Boolean,
-    val notices: Boolean, val configured: Boolean, val email: String?, val remind: Boolean, val remindBills: Boolean, val minute: Int, val next: String?, val nextBill: String?,
+    val notices: Boolean, val configured: Boolean, val email: String?, val remind: Boolean, val remindBills: Boolean, val minute: Int, val next: String?, val nextBill: String?, val read: String?,
     val version: String, val update: Release?, val busy: Boolean = false, val error: String? = null,
 )
 
@@ -100,7 +104,20 @@ class SettingsActivity : ComponentActivity(), Actions {
     override fun onResume() {
         super.onResume()
         reload()
+        read()
     }
+
+    /** What Folio says now, on every return to this screen: the last copy may be older than the app itself. */
+    private fun read() {
+        if (app.account == null || reading?.isActive == true) return
+        reading = lifecycleScope.launch {
+            if (error == app.cloudError.value) error = null   // not an error of something else
+            app.refresh()
+            app.cloudError.value?.let { error = it }
+        }.also { it.invokeOnCompletion { reload() } }
+        reload()
+    }
+    private var reading: Job? = null
 
     private fun reload() {
         lifecycleScope.launch {
@@ -112,6 +129,11 @@ class SettingsActivity : ComponentActivity(), Actions {
                 Notices(app).allowed(), app.configured, app.account?.email, app.portfolio.remind, app.portfolio.remindBills, app.portfolio.minute,
                 app.portfolio.plans.firstOrNull()?.let { "${it.ticker} ${baht(it.amount)} · ${whenDue(it, today)}" },
                 app.portfolio.bills.firstOrNull()?.let { "${it.name} ${baht(it.amount)} · ${whenLeft(it, today)}" },
+                when {
+                    reading?.isActive == true -> "กำลังอ่านข้อมูลจาก Folio…"
+                    app.portfolio.readAt == 0L -> null
+                    else -> "อ่านจาก Folio ล่าสุด " + SimpleDateFormat("d MMM HH:mm", Locale.forLanguageTag("th")).format(Date(app.portfolio.readAt))
+                },
                 app.updates.version, app.updates.known(), busy, error,
             )
         }
@@ -256,7 +278,9 @@ fun SettingsScreen(s: Screen, on: Actions) {
                         Text("เตือนบัตรครบกำหนด (3 วันและ 1 วันก่อน) และ Subscription (1 วันก่อน)", Modifier.weight(1f))
                         Switch(s.remindBills, { on.remindBills(it) })
                     }
-                    Soft(s.nextBill?.let { "ถัดไป: $it" } ?: "ยังไม่มีบัตรหรือ Subscription ที่รอจ่าย เปิด Folio หนึ่งครั้งเพื่อส่งยอดบัตรมาที่แอป")
+                    Soft(s.nextBill?.let { "ถัดไป: $it" } ?: if (s.read == null) "ยังไม่ได้อ่านข้อมูลจาก Folio"
+                        else "ไม่พบยอดที่รอจ่าย บัตรจะขึ้นเมื่อมีรายการรูดในรอบบิลนั้น และยังไม่ได้กดว่าจ่ายแล้ว")
+                    s.read?.let { Soft(it) }
                     if (s.remind || s.remindBills) OutlinedButton({ on.chooseTime() }) { Text("เวลาเตือน %02d:%02d".format(s.minute / 60, s.minute % 60)) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Soft(s.email, Modifier.weight(1f))

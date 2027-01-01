@@ -7,9 +7,9 @@
 1. Cloudflare Dashboard → **Workers & Pages** → `folio-proxy` → **Edit code**
 2. Delete the old code, paste in all of `folio-proxy.js`, then press **Deploy**
 3. Go to **Settings → Variables and Secrets → Add**
-   - Type: **Secret** · Name: `SEC_KEY` · Value: your key from api-portal.sec.or.th
+   - Type: **Secret** · Name: `SEC_KEY` · Value: your key from secopendata.sec.or.th (the old portal, api-portal.sec.or.th, was announced to close on 31 March 2026)
    - The SEC key is no longer hardcoded. Without this secret, the fund routes will return `SEC_KEY secret not set`
-4. On api-portal.sec.or.th, check that the key is subscribed to **Fund Factsheet API** and **Fund Daily Info API** (the newer V2 versions). NAV history and dividends use V2
+4. On secopendata.sec.or.th, check that the key is subscribed to the fund API (V2). NAV history and dividends use V2
 
 ## Quick test after deploying (open in a browser)
 
@@ -22,7 +22,7 @@
 | `…workers.dev/?fund_search=K-US500X` | `funds` with `proj_id` |
 | `…workers.dev/?nav_hist=<proj_id>&from=2025-01-01&to=2025-12-31` | `rows` with `d`, `v` |
 
-If you get `SEC 401/403`, the key isn't subscribed to the V2 API yet. If `calendar` comes back with an empty `events`, the Forex Factory feed couldn't be reached.
+If you get `SEC 401/403`, the key is no longer valid (e.g. from the old portal) or isn't subscribed to the V2 fund API. If `calendar` comes back with an empty `events`, the Forex Factory feed couldn't be reached.
 
 ## Private routes (API keys)
 

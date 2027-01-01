@@ -18,7 +18,7 @@ function env(reply) {
   const store = {}, asked = [];
   const sandbox = {
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
-    JSON, String,
+    JSON, String, Object, console: { warn() {} },
     sgFetch: async q => { const v = decodeURIComponent(q.replace(/^fund_search=/, '')); asked.push(v); return reply(v); },
   };
   vm.createContext(sandbox);
@@ -48,7 +48,9 @@ test('SEC ปฏิเสธ key (401/403): หยุดทันที ไม�
   const { s, asked } = env(() => ({ error: 'invalid key (401)', status: 401, v2: 'HTTP 401 Access denied', v1: 'HTTP 401' }));
   const r = await s.sgResolveFund('K-US500X-A(A)');
   assert.equal(asked.length, 1);
-  assert.match(r.error, /SEC ไม่ให้ค้นกองทุนด้วย key นี้ \(V2 HTTP 401 Access denied/);
+  assert.equal(r.refused, true);
+  assert.match(r.error, /ก\.ล\.ต\. ไม่รับ SEC_KEY/);
+  assert.doesNotMatch(r.error, /statusCode|Access denied/); // ข้อความดิบไม่ขึ้นจอ
 });
 
 test('เจอ: เลือกชื่อย่อที่ตรง แล้วจำไว้ในเครื่อง', async () => {

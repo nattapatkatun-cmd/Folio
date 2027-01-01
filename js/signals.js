@@ -366,6 +366,7 @@ function sgAssetList() {
 window._sgData = {};   // key → { status, a (analysis), err, meta }
 function sgProjCache() { try { return JSON.parse(localStorage.getItem('folio_sgProj') || '{}'); } catch (e) { return {}; } }
 
+const SG_SEC_REFUSED = 'ก.ล.ต. ไม่รับ SEC_KEY นี้ (401/403)';
 async function sgResolveFund(name) {
   const cache = sgProjCache(); const k = sgNorm(name);
   if (cache[k]) return cache[k];
@@ -381,7 +382,7 @@ async function sgResolveFund(name) {
       if (/SEC_KEY|Worker|หมดเวลา/.test(d.error)) return { error: d.error };
       lastErr = sgSecErr(d);
       // key ใช้ไม่ได้/ไม่ได้ subscribe → ชื่ออื่นก็ไม่ผ่าน ไม่ต้องลองต่อ
-      if (d.status === 401 || d.status === 403 || /\b40[13]\b/.test(d.v2 || '')) return { error: 'SEC ไม่ให้ค้นกองทุนด้วย key นี้ (' + lastErr + ')' };
+      if (d.status === 401 || d.status === 403 || /\b40[13]\b/.test(d.v2 || '')) { console.warn('SEC', lastErr); return { error: SG_SEC_REFUSED, refused: true }; }
       continue;
     }
     const funds = d.funds || [];
@@ -401,15 +402,26 @@ function sgSecErr(d) {
   return parts.length ? parts.join(' · ') : String(d.error || '');
 }
 
+// ก.ล.ต. ใช้ไม่ได้ → วิเคราะห์จาก NAV ที่ Sheet บันทึกไว้ทุกวันแทน (null = Sheet ก็ไม่มีพอ)
+async function sgFundFromSheet(a) {
+  if (!sgFundSeriesFor(a.key) && (_sgSheetNavJob || !sgFundSeriesCache().sheetTried)) await sgSheetNavOnce(sgHeldFundList());
+  const S = sgFundSeriesFor(a.key); if (!S) return null;
+  // Sheet จดทุกวันรวมวันหยุด → เก็บเฉพาะวันที่ NAV เปลี่ยน ไม่งั้น RSI/EMA นับวันหยุดเป็นวันทำการ
+  const keep = S.c.map((v, i) => i).filter(i => i === 0 || S.c[i] !== S.c[i - 1]);
+  if (keep.length < 30) return null;
+  const t = keep.map(i => S.t[i]), c = keep.map(i => S.c[i]);
+  return { status: 'ok', a: sgAnalyze(t, c), meta: { cls: S.cls || '', navDate: sgBkkISO(new Date(t[t.length - 1])), divs: null, currency: 'THB', src: S.src || 'sheet' } };
+}
+
 async function sgLoadAsset(a) {
   window._sgData[a.key] = { status: 'loading' };
   try {
     if (a.kind === 'fund') {
       const pr = await sgResolveFund(a.fundName);
-      if (pr.error) throw new Error(pr.error);
+      if (pr.error) throw Object.assign(new Error(pr.error), { refused: pr.refused });
       const to = new Date(), from = new Date(Date.now() - 5 * 365.25 * 86400000);
       const d = await sgFetch('nav_hist=' + encodeURIComponent(pr.proj_id) + '&from=' + sgBkkISO(from) + '&to=' + sgBkkISO(to), 40000);
-      if (d.error) throw new Error('NAV: ' + d.error + (d.status === 401 || d.status === 403 ? ' (key ยังไม่ได้ subscribe Fund Daily Info API V2)' : ''));
+      if (d.error) throw d.status === 401 || d.status === 403 ? Object.assign(new Error(SG_SEC_REFUSED), { refused: true }) : new Error('NAV: ' + d.error);
       let rows = (d.rows || []).filter(r => r.d && r.v > 0);
       // กองที่มีหลายคลาส: เลือกคลาสที่ชื่อตรงกับที่ถือ
       const classes = {}; rows.forEach(r => { (classes[r.cls] = classes[r.cls] || []).push(r); });
@@ -443,7 +455,9 @@ async function sgLoadAsset(a) {
       window._sgData[a.key] = { status: 'ok', a: an, meta: { currency: d.currency, divs: d.div || [], tz: d.tz } };
     }
   } catch (e) {
-    window._sgData[a.key] = { status: 'error', err: e.message || String(e) };
+    const err = e.message || String(e);
+    const alt = a.kind === 'fund' ? await sgFundFromSheet(a).catch(() => null) : null;
+    window._sgData[a.key] = Object.assign(alt || { status: 'error', err }, { secErr: a.kind === 'fund' ? err : '', refused: !!e.refused });
   }
 }
 
@@ -543,8 +557,19 @@ function sgRenderList() {
   const list = sgAssetList();
   if (!list.length) { box.innerHTML = '<div class="sg-muted" style="font-size:12px;">ยังไม่มีสินทรัพย์ — เพิ่มหลักทรัพย์ในหน้าภาพรวม หรือเพิ่มใน Watchlist ด้านบน</div>'; return; }
   const sect = (title, arr) => arr.length ? '<div class="sg-sect">' + title + '</div><div class="sg-alist">' + arr.map(sgAssetRow).join('') + '</div>' : '';
-  box.innerHTML = sect('ในพอร์ต', list.filter(a => a.held)) + sect('Watchlist (ยังไม่ได้ถือ)', list.filter(a => !a.held));
+  box.innerHTML = sgSecNote(list) + sect('ในพอร์ต', list.filter(a => a.held)) + sect('Watchlist (ยังไม่ได้ถือ)', list.filter(a => !a.held));
   if (window._sgOpen) sgRenderDetail(window._sgOpen);
+}
+
+// บอกครั้งเดียวเหนือรายการ แทนข้อความยาวซ้ำทุกกอง
+function sgSecNote(list) {
+  const bad = list.map(a => window._sgData[a.key]).filter(s => s && s.secErr);
+  if (!bad.length) return '';
+  const viaSheet = bad.filter(s => s.status === 'ok').length;
+  return '<div class="sg-note" id="sgSecNote">⚠️ ' + (bad.some(s => s.refused)
+    ? 'ก.ล.ต. ไม่รับ SEC_KEY ที่เก็บไว้ใน Worker — ขอ key ใหม่ที่ <a href="https://secopendata.sec.or.th" target="_blank" rel="noopener">secopendata.sec.or.th</a> แล้วเปลี่ยนค่า SEC_KEY ใน Cloudflare'
+    : 'ดึงข้อมูลบางกองจาก ก.ล.ต. ไม่ได้') +
+    (viaSheet ? ' · ระหว่างนี้ใช้ NAV จาก Sheet แทน ' + viaSheet + ' กอง (ประวัติสั้นกว่า บางค่าจึงยังขึ้น "—")' : '') + '</div>';
 }
 
 function sgAssetRow(a) {
@@ -593,6 +618,7 @@ function sgRenderDetail(key) {
     '<div class="sg-msub">' + esc(asOf) + (a.kind === 'fund' && m.proj ? ' · ' + esc(m.proj.proj_id) + (m.cls ? ' · คลาส ' + esc(m.cls) : '') : '') + '</div></div>' +
     '<div style="text-align:right;"><div class="sg-d-price">' + cur + sgFmtNum(x.last, dp) + '</div><div class="' + (x.chg1d > 0 ? 'sg-t-good' : x.chg1d < 0 ? 'sg-t-bad' : 'sg-muted') + '" style="font-size:12px;">' + sgPct(x.chg1d) + (a.kind === 'fund' ? ' จาก NAV ก่อนหน้า' : ' วันล่าสุด') + '</div></div></div>';
   if (a.kind === 'fund') {
+    if (s.secErr) html += '<div class="sg-note">ใช้ NAV จาก Sheet เพราะ' + esc(s.secErr) + ' · วันที่คือวันที่ Sheet บันทึก' + (x.ema200 == null ? ' · ข้อมูลยังไม่ถึง 200 วันทำการ จึงยังไม่มี EMA200 และเงื่อนไข "ซื้อเพิ่ม" ดูจาก RSI อย่างเดียว' : '') + '</div>';
     html += '<div class="sg-note">NAV ไม่ใช่ราคาสด ประกาศวันละครั้ง' + (/US|GLOBAL|ต่างประเทศ|CHINA|ASIA|INDIA|JAPAN|EUROPE|VIET/i.test(a.fundRegion || '') || /FIF/i.test(a.fundName) ? ' · กองต่างประเทศ (FIF) มักช้า 1–2 วันทำการ' : '') + (m.clsWarn ? ' · ⚠️ จับคู่คลาสไม่ได้แน่ชัด ใช้คลาส ' + esc(m.cls) : '') + '</div>';
   }
 
@@ -657,7 +683,7 @@ function sgDivSection(a, m, cur) {
   if (a.kind === 'crypto' || a.kind === 'gold') return '';
   const today = todayISO();
   if (a.kind === 'fund') {
-    if (!Array.isArray(m.divs)) return '<div class="sg-h3">ปันผล</div><div class="sg-note">ดึงประวัติปันผลไม่ได้ (key อาจยังไม่ได้ subscribe Fund Daily Info API V2)</div>';
+    if (!Array.isArray(m.divs)) return '<div class="sg-h3">ปันผล</div><div class="sg-note">ดึงประวัติปันผลจาก ก.ล.ต. ไม่ได้</div>';
     if (!m.divs.length) return '<div class="sg-h3">ปันผล</div><div class="sg-muted" style="font-size:12px;">ไม่มีการจ่ายปันผลใน 3 ปีที่ผ่านมา (กองสะสมมูลค่า)</div>';
     const rows = m.divs.slice().sort((x, y) => (y.bookClose || '') < (x.bookClose || '') ? -1 : 1).slice(0, 8).map(r =>
       '<tr' + ((r.bookClose || '') >= today ? ' class="sg-up"' : '') + '><td>' + esc(r.bookClose || '—') + '</td><td>' + esc(r.payDate || '—') + '</td><td>' + (r.value ? '฿' + r.value : '—') + '</td></tr>').join('');
@@ -702,7 +728,7 @@ function sgChartSVG(x, dp) {
 
 function sgRetry(key) {
   const a = sgAssetList().find(x => x.key === key); if (!a) return;
-  if (a.kind === 'fund') { const c = sgProjCache(); delete c[sgNorm(a.fundName)]; localStorage.setItem('folio_sgProj', JSON.stringify(c)); }
+  if (a.kind === 'fund') { const c = sgProjCache(); delete c[sgNorm(a.fundName)]; localStorage.setItem('folio_sgProj', JSON.stringify(c)); const o = sgFundSeriesCache(); delete o.sheetTried; sgStoreFundSeries(o); }
   sgLoadAsset(a).then(() => { sgRenderList(); sgSaveSummary(sgAssetList()); });
   sgRenderList();
 }
@@ -754,7 +780,7 @@ function sgStoreFundSeries(o) {
 }
 function sgFundSeriesFor(key) {
   const s = window._sgData[key];
-  if (s && s.status === 'ok' && s.a && s.a.series) return { t: s.a.series.t, c: s.a.series.c, navDate: s.meta.navDate, cls: s.meta.cls };
+  if (s && s.status === 'ok' && s.a && s.a.series) return { t: s.a.series.t, c: s.a.series.c, navDate: s.meta.navDate, cls: s.meta.cls, src: s.meta.src };
   const f = sgFundSeriesCache().f[key];
   if (f && Array.isArray(f.t) && f.t.length === f.c.length && f.t.length > 1) return { t: f.t.map(h => h * 3600000), c: f.c, navDate: f.navDate, cls: f.cls, src: f.src };
   return null;
@@ -778,6 +804,9 @@ function sgHeldFundList() {
 // Apps Script ตอบ { ok: true, series: { "<Asset>": [["YYYY-MM-DD", ราคา], ...] } } วันละ 1 จุด (ราคาล่าสุดของวันนั้น)
 let _sgSheetNavErr = '';
 function sgSheetBase() { return (window._PORTFOLIO_SHEET_URL || localStorage.getItem('folio_PORTFOLIO_SHEET_URL') || '').trim(); }
+// หลายกองขอพร้อมกันได้ → ดึง Sheet ครั้งเดียวแล้วรอร่วมกัน
+let _sgSheetNavJob = null;
+function sgSheetNavOnce(list) { return _sgSheetNavJob || (_sgSheetNavJob = sgLoadSheetNav(list).finally(() => { _sgSheetNavJob = null; })); }
 async function sgLoadSheetNav(list) {
   const o = sgFundSeriesCache(); o.sheetTried = true; sgStoreFundSeries(o); // วันละครั้ง ไม่ว่าจะได้หรือไม่
   const base = sgSheetBase();
@@ -817,7 +846,7 @@ async function sgLoadHeldFunds() {
   try {
     const list = sgHeldFundList();
     const missing = () => list.filter(a => !sgFundSeriesFor(a.key));
-    if (missing().length && !sgFundSeriesCache().sheetTried) { sgRenderHeldFunds(); await sgLoadSheetNav(list); sgRenderHeldFunds(); }
+    if (missing().length && !sgFundSeriesCache().sheetTried) { sgRenderHeldFunds(); await sgSheetNavOnce(list); sgRenderHeldFunds(); }
     if (!_sgLoading && !_sgAllPending) {
       const queue = missing().filter(a => !window._sgData[a.key]);
       await Promise.all([0, 1].map(async () => {
