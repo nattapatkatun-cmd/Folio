@@ -247,6 +247,7 @@ function attachFirebaseListeners() {
   FB.listen('holdings', docs => {
     state.holdings = docs;
     window._holdingsLoaded = true;
+    taxPaint();
     // Re-apply cached prices after Firebase overwrites state
     loadPriceCache();
     renderHoldings(); updatePortfolioSummary(); renderAllocation(); initPhase9(); initPhase10(); initPhase11(); initPhase12();
@@ -256,6 +257,7 @@ function attachFirebaseListeners() {
   });
   FB.listen('trades', docs => {
     state.trades = docs.sort((a,b) => (b.createdAt?.seconds||0) - (a.createdAt?.seconds||0));
+    window._tradesLoaded = true;
     renderTrades();
   });
   FB.listen('budget_expenses', docs => {
@@ -271,6 +273,8 @@ function attachFirebaseListeners() {
   FB.listen('networth_items', docs => nwOnItems(docs));
   FB.listen('networth_months', docs => nwOnMonths(docs));
   FB.listen('cashflow_items', docs => cfOnItems(docs));
+  FB.listen('tax_items', docs => taxOnItems(docs));
+  FB.listen('tax_years', docs => taxOnYears(docs));
   FB.listen('subscriptions', docs => {
     state.subscriptions = docs;
     if (typeof window.billOnData === 'function') window.billOnData();
@@ -417,6 +421,9 @@ if (window._folioReady) tryAttachListeners();
 
     <!-- Cashflow 90 วันและเงินสำรอง (cfPaint ใน js/cashflow.js) -->
     <button type="button" class="card ov-cash" id="ovCf" onclick="cfOpen()" aria-label="เงิน 90 วันข้างหน้าและเงินสำรองฉุกเฉิน"></button>
+
+    <!-- ลดหย่อนภาษี (taxPaint ใน js/tax.js) -->
+    <button type="button" class="card ov-cash" id="ovTax" onclick="taxOpen()" aria-label="ลดหย่อนภาษี เปิดรายละเอียด"></button>
 
     <!-- Phase 11: Decision Alerts -->
     <div class="ov-p11" id="p11AlertsWrap" style="display:none;">
@@ -1338,6 +1345,64 @@ if (window._folioReady) tryAttachListeners();
   </div>
 </div>
 
+<!-- ─── ลดหย่อนภาษี (js/tax.js) ─── -->
+<div class="modal-overlay" id="tax-modal">
+  <div class="modal nw-modal">
+    <div class="nw-top"><h3>🧾 ลดหย่อนภาษี</h3><button type="button" class="nw-x" onclick="closeModal('tax-modal')" aria-label="ปิด">✕</button></div>
+    <div id="tax-years" class="cf-cats" style="margin-bottom:10px;"></div>
+    <div id="tax-top"></div>
+    <div id="tax-sug"></div>
+    <div class="nw-head"><b>รายได้และครอบครัว</b><button type="button" class="bill-chip" onclick="taxOpenYear()">แก้ไข</button></div>
+    <div id="tax-info"></div>
+    <div class="nw-head"><b>สิทธิที่นับแล้ว</b><button type="button" class="bill-chip" onclick="taxAdd()">+ เพิ่ม</button></div>
+    <div id="tax-kinds"></div>
+    <div id="tax-skip"></div>
+    <details><summary class="cf-more">🧮 ดูวิธีคำนวณ</summary><div id="tax-calc"></div>
+      <div class="bar-note pv-public" style="margin-top:8px;">ยังไม่รวมรายได้อื่นนอกจากเงินเดือน เครดิตเงินปันผล สิทธิของผู้มีอายุ 65 ปีขึ้นไปหรือผู้พิการที่มีรายได้ กอช. ค่าสร้างบ้าน และประกันชีวิตคู่สมรส</div></details>
+    <div class="bar-note pv-public" style="margin-top:8px;">เป็นค่าประมาณตาม<a href="https://www.rd.go.th/fileadmin/tax_pdf/pit/2568/Ins91_241268.pdf" target="_blank" rel="noopener">คู่มือ ภ.ง.ด.91 ปีภาษี 2568</a> และกติกาใหม่ที่ประกาศแล้ว ก่อนยื่นให้เทียบกับระบบของกรมสรรพากร</div>
+  </div>
+</div>
+<div class="modal-overlay" id="tax-year-modal">
+  <div class="modal">
+    <h3 id="tax-year-title">รายได้และครอบครัว</h3>
+    <div class="modal-form">
+      <div class="bar-note" id="tax-year-hint"></div>
+      <div class="form-group"><label class="form-label pv-public" for="tax-income">เงินเดือนและโบนัสทั้งปี ก่อนหักภาษี (฿)</label><input class="form-input" id="tax-income" type="number" inputmode="decimal" min="0" step="any"></div>
+      <div class="form-group"><label class="form-label pv-public" for="tax-withheld">ภาษีที่ถูกหักไว้ทั้งปี (฿)</label><input class="form-input" id="tax-withheld" type="number" inputmode="decimal" min="0" step="any"></div>
+      <div class="form-group"><label class="form-label pv-public" for="tax-sso">ประกันสังคมที่จ่ายทั้งปี (฿)</label><input class="form-input" id="tax-sso" type="number" inputmode="decimal" min="0" step="any"></div>
+      <div class="form-group"><label class="form-label pv-public" for="tax-pvd">PVD ส่วนที่หักจากเงินเดือนเราทั้งปี ไม่รวมส่วนนายจ้าง (฿)</label><input class="form-input" id="tax-pvd" type="number" inputmode="decimal" min="0" step="any"></div>
+      <div class="form-group"><label class="form-label pv-public" for="tax-gpf">กบข. หรือกองทุนสงเคราะห์ครูเอกชน (฿)</label><input class="form-input" id="tax-gpf" type="number" inputmode="decimal" min="0" step="any"></div>
+      <label class="cf-check"><input type="checkbox" id="tax-spouse"> มีคู่สมรสที่ไม่มีรายได้</label>
+      <div class="form-group"><label class="form-label pv-public" for="tax-child">บุตรที่ลดหย่อนได้คนละ 30,000 (คน)</label><input class="form-input" id="tax-child" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></div>
+      <div class="form-group"><label class="form-label pv-public" for="tax-child2">บุตรคนที่ 2 ขึ้นไปที่เกิดตั้งแต่ปี 2561 คนละ 60,000 (คน)</label><input class="form-input" id="tax-child2" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></div>
+      <div class="form-group"><label class="form-label pv-public" for="tax-parent">พ่อแม่อายุ 60 ปีขึ้นไป รายได้ไม่เกิน 30,000 ต่อปี (คน)</label><input class="form-input" id="tax-parent" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></div>
+      <div class="form-group"><label class="form-label pv-public" for="tax-disabled">ผู้พิการหรือทุพพลภาพที่ดูแล (คน)</label><input class="form-input" id="tax-disabled" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></div>
+      <div class="modal-actions">
+        <button class="btn-ghost" onclick="closeModal('tax-year-modal')">ยกเลิก</button>
+        <button class="btn-primary" onclick="taxSaveYear()">บันทึก</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="tax-item-modal">
+  <div class="modal">
+    <h3 id="tax-item-title">เพิ่มสิทธิลดหย่อน</h3>
+    <div class="modal-form">
+      <div class="form-group"><label class="form-label" for="tax-kind">สิทธิ</label><select class="form-select" id="tax-kind" onchange="taxItemHint()"></select></div>
+      <div class="form-group"><label class="form-label" for="tax-name">ชื่อ</label><input class="form-input" id="tax-name" maxlength="80" placeholder="เช่น ชื่อบริษัทประกัน"></div>
+      <div class="form-group"><label class="form-label" for="tax-amount">ยอดที่จ่ายในปีนี้ (฿)</label><input class="form-input" id="tax-amount" type="number" inputmode="decimal" min="0" step="any"></div>
+      <div id="tax-list"></div>
+      <div class="bar-note pv-public" id="tax-hint"></div>
+      <div class="modal-actions">
+        <button class="btn-ghost" onclick="closeModal('tax-item-modal')">ยกเลิก</button>
+        <button class="btn-primary" onclick="taxSaveItem()">ยืนยัน</button>
+      </div>
+      <button type="button" class="btn-ghost nw-del" id="tax-skip-btn" onclick="taxSkip()">🚫 ไม่ใช้ลดหย่อน</button>
+      <button type="button" class="btn-ghost nw-del" id="tax-del" onclick="taxDeleteItem()"></button>
+    </div>
+  </div>
+</div>
+
 <!-- ─── ความมั่งคั่งสุทธิ ─── -->
 <div class="modal-overlay" id="nw-modal">
   <div class="modal nw-modal">
@@ -1727,5 +1792,6 @@ if (window._folioReady) tryAttachListeners();
 <script src="js/backup.js"></script>
 <script src="js/networth.js"></script>
 <script src="js/cashflow.js"></script>
+<script src="js/tax.js"></script>
 </body>
 </html>
