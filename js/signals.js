@@ -407,6 +407,12 @@ function sgPickClass(names, fundName, pr) {
   const want = sgClsKey(fundName), ab = sgClsKey(pr.abbr);
   const m = names.find(c => sgClsKey(c) === want) || names.find(c => c && ab + sgClsKey(c) === want);
   if (m) return m;
+  // "-A(A)" ที่ ก.ล.ต. จดเป็น "-A" เฉย ๆ หรือไม่แบ่งคลาสเลย — รับเฉพาะเมื่อไม่มีคลาส A อื่นให้ปนกัน
+  if (want === ab + 'AA') {
+    const as = names.filter(c => { const x = sgClsKey(c); return (x.startsWith(ab) ? x.slice(ab.length) : x)[0] === 'A'; });
+    if (as.length === 1 && [ab + 'A', 'A'].includes(sgClsKey(as[0]))) return as[0];
+    if (names.length === 1 && (!names[0] || /^main$/i.test(names[0]))) return names[0];
+  }
   const whole = want === ab || pr.full; // ชื่อที่ถือคือชื่อโครงการเอง ไม่ได้ระบุคลาส
   if (!whole) return null;
   const main = names.find(c => !c || /^main$/i.test(c));

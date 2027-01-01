@@ -115,3 +115,13 @@ test('กองไม่แบ่งคลาส (K-ATECH) ยังโหลด
   const e = env(q => q === 'K-ATECH' ? { funds: [{ proj_id: 'M2', abbr: 'K-ATECH', cls: 'main' }] } : q.startsWith('nav_hist=') ? { rows: days('main', 9) } : { rows: [] });
   assert.equal((await load(e, 'K-ATECH')).status, 'ok');
 });
+
+test('"-A(A)" ที่ ก.ล.ต. จดเป็น "-A" หรือไม่แบ่งคลาส: รับเมื่อไม่มีคลาสอื่นให้สับสนเท่านั้น', () => {
+  const { s } = env(miss), pick = (names, name, abbr) => s.sgPickClass(names, name, { abbr, full: false });
+  assert.equal(pick(['K-FIXEDPLUS-A', 'K-FIXEDPLUS-SSF'], 'K-FIXEDPLUS-A(A)', 'K-FIXEDPLUS'), 'K-FIXEDPLUS-A');
+  assert.equal(pick(['main'], 'K-GHEALTH-A(A)', 'K-GHEALTH'), 'main');
+  assert.equal(pick(['K-X-A(D)', 'K-X-SSF'], 'K-X-A(A)', 'K-X'), null);
+  assert.equal(pick(['K-X-A', 'K-X-A(D)'], 'K-X-A(A)', 'K-X'), null);
+  assert.equal(pick(['main', 'K-X-SSF'], 'K-X-A(A)', 'K-X'), null);
+  assert.equal(pick(['main'], 'K-X-SSF', 'K-X'), null);
+});
