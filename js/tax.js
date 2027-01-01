@@ -132,11 +132,12 @@ function taxSaving(x, kind, amount) {
 }
 
 // ─── ต่อกับข้อมูลในแอป ───
-const taxState = { items: [], years: [], year: 0, form: null };
-function taxOnItems(docs) { taxState.items = docs; taxPaint(); }
+const taxState = { items: [], itemsLoaded: false, years: [], year: 0, form: null };
+function taxOnItems(docs) { taxState.items = docs; taxState.itemsLoaded = true; taxPaint(); }
 function taxOnYears(docs) { taxState.years = docs; taxPaint(); }
-function taxInput() {
-  const today = todayISO(), list = taxYearList(today), year = list.includes(taxState.year) ? taxState.year : taxDefaultYear(today), trades = state.trades || [], txs = state.transactions || [];
+// ไม่ระบุปี = ปีที่เปิดดูอยู่
+function taxInput(pick) {
+  const today = todayISO(), list = taxYearList(today), year = pick || (list.includes(taxState.year) ? taxState.year : taxDefaultYear(today)), trades = state.trades || [], txs = state.transactions || [];
   const items = taxResolve(taxState.items, trades, txs, { trades: !window.FB || !!window._tradesLoaded, txs: !window.FB || !!window._billTxLoaded });
   return { today, year, trades, txs, holdings: state.holdings || [], items, info: taxState.years.find(d => Number(d.id) === year) || null };
 }

@@ -516,7 +516,7 @@ async function p17RunAnalysis() {
       '\n\nแผนซื้อเดือนนี้: ' + (execSummary || 'ไม่มี') +
       '\nOverweight: ' + overweight +
       '\nUnderweight: ' + underweight +
-      (taxLockedAssetNames().length ? '\nLOCKED (SSF/RMF — ห้ามแนะนำขาย/ลด ขายแล้วเสียสิทธิภาษี): ' + taxLockedAssetNames().join(', ') : '') +
+      (taxLockedAssetNames().length ? '\nLOCKED (SSF/RMF/Thai ESG — ห้ามแนะนำขาย/ลด ขายแล้วเสียสิทธิภาษี): ' + taxLockedAssetNames().join(', ') : '') +
       '\nRisk Profile ผู้ลงทุน: ' + (_p17bRiskLevel === 'low' ? 'Conservative (อนุรักษ์)' : _p17bRiskLevel === 'high' ? 'Aggressive (เชิงรุก)' : 'Base (สมดุล)') +
       '\n\nโปรดค้นหาข่าวตลาดล่าสุดที่เกี่ยวข้องกับ holdings เหล่านี้ แล้วเขียนรายงานวิเคราะห์ภาษาไทย แบ่งเป็นหัวข้อชัดเจนดังนี้:' +
       '\n\n**สรุปสำหรับผู้บริหาร**' +
@@ -882,7 +882,7 @@ promptLines.push('');
   }
   var _lockedList = taxLockedAssetNames();
   if (_lockedList.length) {
-    promptLines.push('LOCKED (SSF/RMF — ห้ามแนะนำขาย/ลด/trim เด็ดขาด ขายแล้วเสียสิทธิภาษี): ' + _lockedList.join(', '));
+    promptLines.push('LOCKED (SSF/RMF/Thai ESG — ห้ามแนะนำขาย/ลด/trim เด็ดขาด ขายแล้วเสียสิทธิภาษี): ' + _lockedList.join(', '));
   }
   promptLines.push('');
   promptLines.push('LAYER 2 — ใช้ Google Search หาสภาวะตลาดปัจจุบัน แล้วแนะนำ 1-2 กองทุนไทยที่น่าสนใจ เพิ่มเติมจาก LAYER 1 (ไม่ซ้ำกัน, งบ bonus ดึงมาจากส่วนที่เหลือหรือปรับลด LAYER 1 บางส่วน):');
@@ -897,7 +897,7 @@ promptLines.push('');
   promptLines.push('กฎสำคัญ:');
   promptLines.push('- sum ของทุก allocation.amount ต้องเท่ากับ ' + budget + ' พอดี');
   promptLines.push('- ห้ามซื้อ BLOCKED assets');
-  promptLines.push('- ห้ามแนะนำขาย/ลด LOCKED assets (SSF/RMF)');
+  promptLines.push('- ห้ามแนะนำขาย/ลด LOCKED assets (SSF/RMF/Thai ESG)');
   promptLines.push('- รวม Layer 1 + Layer 2 ไม่เกิน 6 รายการ');
   promptLines.push('- top_actions = สรุป 3 ข้อที่สำคัญที่สุด (ซื้อ/ถือ/ลด)');
   promptLines.push('- bonus_funds ต้องมี is_new_fund: true เพื่อแยก UI');
@@ -1219,7 +1219,7 @@ async function p17ReviewRun() {
         html += '<div style="font-size:11px;color:var(--text2);margin-bottom:4px;">'+esc(t.asset)+' '+srcBadge('sheet')+' เกินเป้า '+t.driftPct.toFixed(1)+'% — พิจารณาลด ~฿'+t.reduceAmt.toLocaleString()+' เมื่อ rebalance</div>';
       });
       if (_lockSkipped.length) {
-        html += '<div style="font-size:10px;color:var(--text3);margin-top:4px;">🔒 ข้าม '+esc(_lockSkipped.join(', '))+' — ติดเงื่อนไข SSF/RMF ขายไม่ได้ (ปรับสัดส่วนด้วยการซื้อกองอื่นแทน)</div>';
+        html += '<div style="font-size:10px;color:var(--text3);margin-top:4px;">🔒 ข้าม '+esc(_lockSkipped.join(', '))+' — ติดเงื่อนไข SSF/RMF/Thai ESG ขายไม่ได้ (ปรับสัดส่วนด้วยการซื้อกองอื่นแทน)</div>';
       }
       html += '</div>';
     } else if (src === 'Firebase') {
@@ -2158,21 +2158,24 @@ function yoyCompute(totalValue, totalCost) {
   return { v0: v0, c0: c0, flows: flows, base: base, pct: (totalValue - v0 - flows) / base * 100 };
 }
 
-// SSF/RMF lock check — matches a holding name/ticker; returns lock info or null
+// SSF/RMF/Thai ESG lock check — matches a holding name/ticker; returns lock info or null
 function taxLockInfo(assetName) {
   if (!assetName) return null;
   var key = String(assetName).toUpperCase();
   var h = (state.holdings || []).find(function(x) {
     return (x.ticker || '').toUpperCase() === key || (x.name || '').toUpperCase() === key;
   });
-  if (!h || !h.taxType) return null;
+  if (!h) return null;
   var nowY = new Date().getFullYear();
   if (h.taxType === 'SSF') {
     var unlockY = h.taxYear ? h.taxYear + 10 : null;
     if (unlockY && nowY >= unlockY) return null; // ครบ 10 ปีแล้ว
     return { type: 'SSF', until: unlockY, label: 'SSF' + (unlockY ? ' ถึงปี ' + unlockY : '') };
   }
-  if (h.taxType === 'RMF') return { type: 'RMF', until: null, label: 'RMF ถึงอายุ 55' };
+  // Thai ESG ไม่มีในตัวเลือกของฟอร์ม และ RMF อาจไม่ได้เลือกไว้ จึงดูชื่อกองด้วยกติกาเดียวกับหน้าลดหย่อนภาษี (js/tax.js)
+  var kind = h.taxType === 'RMF' ? 'rmf' : h.type === 'fund' && typeof taxFundKind === 'function' ? taxFundKind((h.name || '') + ' ' + (h.ticker || ''), h.taxType) : '';
+  if (kind === 'rmf') return { type: 'RMF', until: null, label: 'RMF ถึงอายุ 55' };
+  if (kind === 'esg') return { type: 'ESG', until: null, label: 'Thai ESG' }; // ต้องถืออย่างน้อย 5 ปีนับจากวันซื้อแต่ละครั้ง
   return null;
 }
 function taxLockedAssetNames() {
@@ -2597,7 +2600,7 @@ ${classSummary}
 
 Holdings รายตัว:
 ${holdingLines}${sheetLines}
-${lockedNames.length ? '\nLOCKED (SSF/RMF ห้ามแนะนำขาย/ลด): ' + lockedNames.join(', ') : ''}
+${lockedNames.length ? '\nLOCKED (SSF/RMF/Thai ESG ห้ามแนะนำขาย/ลด): ' + lockedNames.join(', ') : ''}
 
 กติกา:
 - ยอดซื้อรวมทั้งแผนต้องไม่เกินงบ DCA ต่อเดือน (฿${monthlyDca.toLocaleString()}) ถ้างบ 0 ให้เสนอแผนขั้นต่ำ ฿5,000

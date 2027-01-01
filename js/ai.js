@@ -1,4 +1,4 @@
-// Folio — ผู้ช่วย AI หน้าแรก (แชตเดียว: พอร์ต / บัตร / บิล)
+// Folio — ผู้ช่วย AI (แชตเดียว: พอร์ต / บัตร / บิล)
 // โหลดท้ายสุด
 // แยกมาจาก index.html (เฟส 8) — เนื้อหาเดิมทุกบรรทัด ลำดับการโหลดต้องคงตาม <script src> ใน index.html
 
@@ -75,12 +75,49 @@ function aihContext(scope) {
     L.push('', 'แผน DCA (รวม ≈ ' + aihFmt(dcaMonthly()) + '/เดือน):');
     state.dcaSchedules.forEach(d => L.push('- ' + d.ticker + ' ' + aihFmt(d.amount) + ' ' + (d.freq || '') + (d.nextISO ? ' ครั้งถัดไป ' + d.nextISO : '')));
   }
-  if (locked.size) L.push('', '🔒 LOCKED (SSF/RMF ขายแล้วเสียสิทธิภาษี): ' + [...locked].join(', '));
+  if (locked.size) L.push('', '🔒 LOCKED (SSF/RMF/Thai ESG ขายก่อนครบเงื่อนไขแล้วเสียสิทธิภาษี): ' + [...locked].join(', '));
   if (typeof sgPromptLines === 'function') { const s = sgPromptLines(); if (s.length) { L.push(''); s.forEach(x => L.push(x)); } }
   if (typeof billCashflowContext === 'function') { const b = billCashflowContext(); if (b) { L.push('', 'รายรับ-รายจ่ายจริงจากสลิป/บิล:', b); } }
+  aihMoneyLines().forEach(x => L.push(x));
   // เฟส 5: แชตเดียว — ถามจากแท็บบัตร ส่งข้อมูลบัตร/เพดาน/รอบบิลที่แอปคำนวณไว้ไปด้วย
   if (scope === 'cards' && typeof rwcContext === 'function') L.push('', '===== ข้อมูลบัตรเครดิต/สิทธิ์ที่แอปคำนวณไว้ =====', rwcContext());
   return L.join('\n');
+}
+
+// ความมั่งคั่งสุทธิ เงินล่วงหน้า และภาษี · ส่วนที่ยังโหลดไม่ครบไม่ส่ง เพราะ AI จะตอบจากยอดที่ขาดโดยไม่รู้ตัว
+function aihMoneyLines() {
+  const L = [], ready = (...flags) => !window.FB || flags.every(Boolean), today = todayISO();
+  const base = ready(nwState.itemsLoaded, window._holdingsLoaded, window._billTxLoaded, window._billSettingsLoaded);
+  const n = base ? nwNow() : null;
+  if (n && n.rows.some(r => r.value !== null)) {
+    L.push('', 'ความมั่งคั่งสุทธิ ' + nwMoney(n.net) + ' (สินทรัพย์รวม ' + aihFmt(n.assets) + ' − หนี้รวม ' + aihFmt(n.debts) + ')');
+    if (!nwState.items.length) L.push('  ผู้ใช้ยังไม่ได้กรอกเงินฝาก PVD ทอง ประกัน หรือเงินกู้ ยอดนี้จึงยังไม่ครบ');
+    else if (n.missing.length) L.push('  ยังไม่รวม ' + n.missing.map(r => r.name).join(', '));
+  }
+  if (base && ready(cfState.itemsLoaded, cfState.cfgLoaded)) {
+    const c = cfNow(), f = c.fund;
+    if (c.hasCash) {
+      L.push('', 'เงินสด ' + CF_DAYS + ' วันข้างหน้า (คาดการณ์): ต่ำสุด ' + nwMoney(c.min.bal) + ' วันที่ ' + c.min.date + (c.neg ? ' · อาจติดลบตั้งแต่วันที่ ' + c.neg.date : ' · ไม่ติดลบ'));
+      if (!c.hasIncome) L.push('  ยังไม่ได้ใส่รายรับล่วงหน้า ยอดนี้จึงมีแต่เงินออก');
+      if (c.undated.length) L.push('  ยังไม่รวมบิลบัตร ' + c.undated.join(', ') + ' (ไม่รู้วันครบกำหนด)');
+      L.push('เงินสำรองฉุกเฉิน: ' + (f.months === null ? 'ยังไม่มีค่าใช้จ่ายให้คำนวณ' : 'อยู่ได้ ' + cfMonths(f.months) + ' เป้า ' + f.target + ' เดือน' + (f.short > 0 ? ' ขาดอีก ' + aihFmt(f.short) : ' ถึงเป้าแล้ว')));
+    }
+  }
+  if (ready(taxState.itemsLoaded, window._tradesLoaded, window._billTxLoaded)) {
+    const now = taxYearOf(today), tax = [];
+    taxYearList(today).forEach(y => {
+      const x = taxInput(y), c = taxCalc(x);
+      if (!c.hasIncome) { if (y === now && tax.length) tax.push('ปีภาษี ' + y + ' (ปีนี้): ยังไม่ได้กรอกรายได้ จึงไม่รู้สิทธิที่เหลือ'); return; }
+      const wait = taxSuggest(x).length;
+      tax.push('ปีภาษี ' + y + (y === now ? ' (ปีนี้)' : ' (ปีที่แล้ว ซื้อ RMF/Thai ESG เพิ่มให้ปีนี้ไม่ได้แล้ว)') + ': ฐานภาษีสูงสุด ' + Math.round(c.rate * 100) + '% ภาษีทั้งปีประมาณ ' + aihFmt(c.tax));
+      if (y !== now) return;
+      ['rmf', 'esg'].forEach(k => { const left = c.kinds.find(o => o.kind === k).left; tax.push('- ' + TAX_KINDS[k].label + ' เหลือสิทธิ ' + aihFmt(left) + (left >= 1 ? ' ถ้าใช้เต็มภาษีลดอีกประมาณ ' + aihFmt(taxSaving(x, k, left)) : '')); });
+      tax.push('  ยอดภาษีที่ลดได้คิดแยกทีละสิทธิ ห้ามเอามาบวกกัน' + (wait ? ' · มี ' + wait + ' เรื่องรอผู้ใช้ตรวจ ยังไม่นับ สิทธิที่เหลือจริงอาจน้อยกว่านี้' : ''));
+      if (c.rules.note) tax.push('  ' + c.rules.note);
+    });
+    if (tax.length) L.push('', 'ภาษีเงินได้ (ประมาณจากที่ผู้ใช้กรอก):', ...tax);
+  }
+  return L;
 }
 
 const AIH_RULES = [
@@ -90,7 +127,7 @@ const AIH_RULES = [
   '2. รายละเอียดใช้หัวข้อ ## ได้ไม่เกิน 3 หัวข้อ ใช้ bullet สั้น ๆ ประโยคละ 1 ความคิด ใช้ตาราง markdown เมื่อมีตัวเลขหลายรายการ',
   '3. ใช้ภาษาไทย หลีกเลี่ยงศัพท์อังกฤษ ถ้าจำเป็นต้องใช้ศัพท์เทคนิค (เช่น RSI, EMA200, Drift) ให้อธิบายสั้น ๆ ในวงเล็บครั้งแรก',
   '4. ตัวเลขต้องมาจากข้อมูลพอร์ตด้านล่างหรือจากการค้น Google เท่านั้น ห้ามแต่งตัวเลข ถ้าข้อมูลไม่พอให้บอกตรง ๆ ว่าขาดอะไร',
-  '5. ห้ามแนะนำขาย/ลดกองที่ติด 🔒LOCKED (SSF/RMF) เด็ดขาด',
+  '5. ห้ามแนะนำขาย/ลดกองที่ติด 🔒LOCKED (SSF/RMF/Thai ESG) เด็ดขาด',
   '6. ห้ามแนะนำขายเพราะข่าวหรือราคาแกว่งระยะสั้น — การลดสัดส่วนทำได้เฉพาะตอนปรับพอร์ตให้กลับเข้าเป้าหมาย',
   '7. ถ้าอ้างข่าว ให้บอกว่าข่าวเมื่อไหร่ และใช้เฉพาะข่าวที่ค้นเจอจริง',
   '8. สัญญาณเทคนิค (RSI/EMA) ใช้แค่ปรับจังหวะ DCA ไม่ใช่เหตุผลหลัก',
@@ -131,12 +168,11 @@ function aihPreset(kind) {
   }
 }
 
-// ปุ่มลัดจากหน้าอื่น (บัตร/บิล): ไปแชตหน้าแรกแล้วถามคำถามตั้งต้นทันที — scope กำหนดบริบทที่ส่งให้ AI
+// ปุ่มลัดจากหน้าอื่น (บัตร/บิล): เปิดแชตทับหน้าที่ดูอยู่แล้วถามคำถามตั้งต้นทันที — scope กำหนดบริบทที่ส่งให้ AI
 function aihOpenSheet() {
   const card = document.getElementById('aihCard');
   const bg = document.getElementById('aihBackdrop');
   if (!card) return;
-  showPage('overview');
   card.classList.add('aih-sheet-open');
   if (bg) bg.classList.add('open');
   const ta = document.getElementById('aihInput');
