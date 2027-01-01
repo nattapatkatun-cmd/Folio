@@ -1,10 +1,13 @@
 package folio.app
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.trusted.TrustedWebActivityIntentBuilder.EXTRA_SHARE_DATA
+import androidx.browser.trusted.sharing.ShareData
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.google.androidbrowserhelper.trusted.LauncherActivity
@@ -43,6 +46,19 @@ class FolioActivity : LauncherActivity() {
 
     // The browser helper drops the photos of our own provider unless told otherwise.
     override fun isTrustedContentUri(uri: Uri?) = uri?.authority == "$packageName.files" || super.isTrustedContentUri(uri)
+
+    /**
+     * Since version 153 Chrome asks Android whether the sender may read each shared photo, and drops it otherwise.
+     * Android only answers for photos named in the ClipData, and the browser helper names them in its own extra alone.
+     */
+    override fun startActivity(intent: Intent, options: Bundle?) {
+        val photos = intent.getBundleExtra(EXTRA_SHARE_DATA)?.let { ShareData.fromBundle(it).uris }.orEmpty()
+        if (photos.isNotEmpty()) {
+            intent.clipData = ClipData.newRawUri("", photos[0]).apply { photos.drop(1).forEach { addItem(ClipData.Item(it)) } }
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        super.startActivity(intent, options)
+    }
 
     companion object {
         private const val CHROME = "com.android.chrome"
