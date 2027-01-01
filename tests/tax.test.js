@@ -20,7 +20,8 @@ test('เงินเดือนอย่างเดียว: ค่าใช
 test('PVD: 10,000 แรกเป็นลดหย่อน ส่วนเกินหักก่อนค่าใช้จ่าย ไม่เกิน 15% ของค่าจ้าง', () => {
   const c = calc({ income: 1000000, pvd: 100000 });
   assert.deepEqual([c.exempt, c.pvdFirst, c.net], [90000, 10000, 740000]);
-  assert.equal(calc({ income: 1000000, pvd: 300000 }).exempt, 150000);
+  assert.equal(calc({ income: 1000000, pvd: 300000 }).exempt, 140000); // 15% ใช้กับทั้งก้อน: 150,000 − 10,000
+  assert.deepEqual([calc({ income: 2000000, pvd: 350000 }).pvd, calc({ income: 100000, pvd: 25000 }).pvd, calc({ income: 50000, pvd: 9000 }).pvd, calc({ income: 5000000, pvd: 600000 }).pvd], [300000, 15000, 7500, 500000]);
 });
 test('กลุ่มเกษียณรวมกันไม่เกิน 500,000 และ RMF ไม่เกิน 30%', () => {
   const c = calc({ income: 4000000, pvd: 300000 }, [['life', 100000], ['annuity', 150000], ['rmf', 400000]]);
@@ -33,6 +34,14 @@ test('ประกัน: ชีวิต + สุขภาพไม่เกิ
   assert.equal(kind(calc({ income: 1000000 }, [['health', 30000]]), 'health').used, 25000);
   c = calc({ income: 1000000 }, [['annuity', 300000]]);
   assert.equal(kind(c, 'annuity').used, 250000); // 100,000 + 15% ของ 1,000,000
+});
+test('ประกันที่เหลือ: บำนาญยืมสิทธิอยู่ ต้องบอกเท่าที่ซื้อเพิ่มแล้วลดภาษีได้จริง', () => {
+  const inc = { income: 2000000, pvd: 200000 }, lefts = c => ['life', 'health', 'annuity'].map(k => kind(c, k).left);
+  const real = (i, k, v) => calc(inc, i.concat([[k, v]])).allow - calc(inc, i).allow;
+  for (const [rmf, annuity, want] of [[300000, 100000, [0, 0, 0]], [260000, 100000, [40000, 25000, 40000]], [0, 100000, [100000, 25000, 200000]], [300000, 30000, [70000, 25000, 70000]]]) {
+    const i = [['rmf', rmf], ['annuity', annuity]]; assert.deepEqual(lefts(calc(inc, i)), want);
+    ['life', 'health', 'annuity'].forEach((k, n) => assert.equal(real(i, k, 999999), want[n], k + ' ซื้อเพิ่มไม่จำกัดต้องลดได้เท่าที่บอก'));
+  }
 });
 test('Thai ESG: 300,000 ในปี 2569 และ 100,000 ในปี 2570 แยกจากกลุ่มเกษียณ', () => {
   const i = [['esg', 300000], ['rmf', 500000]], inc = { income: 3000000 };
@@ -50,6 +59,7 @@ test('ครอบครัว และสิทธิเกินเงิน�
   assert.equal(c.familySum, 60000 + 60000 + 30000 + 60000 + 60000 + 60000);
   const z = calc({ income: 200000, spouse: true, parent: 4 }, [['donate', 5000]]);
   assert.deepEqual([z.net, z.tax, z.donate], [0, 0, 0]);
+  assert.deepEqual([calc({ income: 1000000, parent: 4 }).family.parent, calc({ income: 1000000, parent: 4, spouse: true }).family.parent], [60000, 120000], 'พ่อแม่คู่สมรสนับเมื่อคู่สมรสไม่มีรายได้');
 });
 test('ภาษีที่ลดลงคิดข้ามขั้นได้', () => {
   const x = { year: 2569, info: { income: 1000000 }, items: [] }; // สุทธิ 840,000
@@ -58,6 +68,7 @@ test('ภาษีที่ลดลงคิดข้ามขั้นได�
 test('แยกชนิดกอง: RMF, Thai ESG และไม่เสนอ SSF หรือ ESG ทั่วไป', () => {
   assert.deepEqual(['K-GTECHRMF', 'K-ESGSI-THAIESG', 'KKP THAI ESG', 'SCBNDQ(SSF)', 'K-ESG-A', 'VOO'].map(n => taxFundKind(n)), ['rmf', 'esg', 'esg', '', '', '']);
   assert.equal(taxFundKind('ABC', 'RMF'), 'rmf');
+  assert.equal(taxFundKind('K-THAIESGX'), 'esg', 'Thai ESGX ซื้อใหม่ใช้วงเงิน Thai ESG');
 });
 test('ข้อเสนอ: รวมกองเดียวกัน เฉพาะปีนั้น ไม่เอารายการขาย อนาคต หรือที่ตัดสินแล้ว', () => {
   const t = (id, asset, dateISO, totalThb, type = 'BUY') => ({ id, asset, dateISO, totalThb, type }), b = (id, category, date, o) => ({ id, category, date, type: 'expense', amountThb: 900, ...o });
