@@ -597,7 +597,7 @@ function sgAssetRow(a) {
   const rm = !a.held ? '<button class="sg-x" title="เอาออกจาก Watchlist" data-s="' + esc(a.sym) + '" onclick="event.stopPropagation();sgRemoveWatch(this.dataset.s)">✕</button>' : '';
   let body;
   if (!s || s.status === 'loading') body = '<span class="sg-muted">กำลังโหลด…</span>';
-  else if (s.status === 'error') body = '<span class="sg-t-bad" style="font-size:11px;">⚠️ ' + esc(s.err) + '</span>';
+  else if (s.status === 'error') body = '<span class="sg-t-bad" style="font-size:11px;">⚠️ ' + esc(s.err) + '</span>' + (a.kind === 'us' ? sgSwitchBtn(a) : '');
   else {
     const x = s.a;
     const badge = x.buySignal ? '<span class="sg-badge sg-b-buy">' + (a.held ? 'เดือนนี้ซื้อเพิ่ม' : 'โซนน่าทยอยซื้อ') + '</span>' : (x.rsiW != null && x.rsiW > 70 ? '<span class="sg-badge sg-b-hot">ร้อนแรง</span>' : '');
@@ -625,7 +625,7 @@ function sgRenderDetail(key) {
   const s = window._sgData[key];
   if (!a) { el.innerHTML = ''; return; }
   if (!s || s.status === 'loading') { el.innerHTML = '<div class="card sg-detail"><div class="sg-muted">กำลังโหลด ' + esc(a.label) + '…</div></div>'; return; }
-  if (s.status === 'error') { el.innerHTML = '<div class="card sg-detail"><div class="card-title">' + esc(a.label) + '</div><div class="sg-note">⚠️ ' + esc(s.err) + '</div><button class="sg-btn" data-k="' + esc(key) + '" onclick="sgRetry(this.dataset.k)">ลองใหม่</button></div>'; return; }
+  if (s.status === 'error') { el.innerHTML = '<div class="card sg-detail"><div class="card-title">' + esc(a.label) + '</div><div class="sg-note">⚠️ ' + esc(s.err) + '</div><button class="sg-btn" data-k="' + esc(key) + '" onclick="sgRetry(this.dataset.k)">ลองใหม่</button> ' + sgSwitchBtn(a) + '</div>'; return; }
   const x = s.a, m = s.meta;
   const dp = x.last < 10 ? 4 : 2;
   const cur = m.currency === 'THB' ? '฿' : m.currency === 'USD' ? '$' : '';
@@ -637,6 +637,7 @@ function sgRenderDetail(key) {
     '<div class="sg-d-head"><div><div class="sg-d-title"><span class="sg-kind sg-k-' + a.kind + '">' + sgKindLabel(a.kind) + '</span>' + esc(a.label) + '</div>' +
     '<div class="sg-msub">' + esc(asOf) + (a.kind === 'fund' && m.proj ? ' · ' + esc(m.proj.proj_id) + (m.cls ? ' · คลาส ' + esc(m.cls) : '') : '') + '</div></div>' +
     '<div style="text-align:right;"><div class="sg-d-price">' + cur + sgFmtNum(x.last, dp) + '</div><div class="' + (x.chg1d > 0 ? 'sg-t-good' : x.chg1d < 0 ? 'sg-t-bad' : 'sg-muted') + '" style="font-size:12px;">' + sgPct(x.chg1d) + (a.kind === 'fund' ? ' จาก NAV ก่อนหน้า' : ' วันล่าสุด') + '</div></div></div>';
+  const sw = sgSwitchBtn(a); if (sw) html += '<div class="sg-msub sg-switch-row">ไม่ใช่ตัวที่ต้องการ? ' + sw + '</div>';
   if (a.kind === 'fund') {
     if (s.secErr) html += '<div class="sg-note">ใช้ NAV จาก Sheet เพราะ' + esc(s.secErr) + ' · วันที่คือวันที่ Sheet บันทึก' + (x.ema200 == null ? ' · ข้อมูลยังไม่ถึง 200 วันทำการ จึงยังไม่มี EMA200 และเงื่อนไข "ซื้อเพิ่ม" ดูจาก RSI อย่างเดียว' : '') + '</div>';
     html += '<div class="sg-note">NAV ไม่ใช่ราคาสด ประกาศวันละครั้ง' + (/US|GLOBAL|ต่างประเทศ|CHINA|ASIA|INDIA|JAPAN|EUROPE|VIET/i.test(a.fundRegion || '') || /FIF/i.test(a.fundName) ? ' · กองต่างประเทศ (FIF) มักช้า 1–2 วันทำการ' : '') + '</div>';
@@ -753,19 +754,88 @@ function sgRetry(key) {
   sgRenderList();
 }
 
-function sgAddWatch() {
-  const inp = document.getElementById('sgWatchInput'); if (!inp) return;
+// ─── Watchlist: หุ้นไทยหรือ US ───
+// ชื่อเดียวกันมีได้ทั้งสองตลาด (KTB = กรุงไทย / Kontoor Brands) จึงต้องเช็กทั้งคู่ ห้ามเดาเป็น US
+// คืน { sym, currency, last } · { none: true } = ไม่มีหุ้นนี้ · { err } = เช็กไม่ได้ (เน็ต/Worker)
+async function sgProbe(sym) {
+  const d = await sgFetch('chart=' + encodeURIComponent(sym) + '&range=10y', 30000);
+  if (Array.isArray(d.c) && d.c.length) return { sym, currency: d.currency || '', last: d.c[d.c.length - 1] };
+  return d.error === 'no data' ? { sym, none: true } : { sym, err: d.error || 'เช็กไม่ได้' };
+}
+// ชื่อที่ยังไม่บอกตลาด: ไม่มี .BK / -USD / ^ / =
+function sgIsBareSym(s) { return !/[.^=]|-USD$/.test(s); }
+// เหลือตลาดเดียวที่มีจริง → ตัวนั้น · มีทั้งคู่ ไม่มีเลย หรือเช็กไม่ครบ → null (ให้ผู้ใช้เลือก)
+function sgPickMarket(th, us) {
+  if (th.err || us.err) return null;
+  if (!th.none && us.none) return th.sym;
+  if (!us.none && th.none) return us.sym;
+  return null;
+}
+
+let _sgAdding = false;
+async function sgAddWatch() {
+  const inp = document.getElementById('sgWatchInput'); if (!inp || _sgAdding) return;
   let v = inp.value.trim().toUpperCase().replace(/\s+/g, '');
   if (!v) return;
   if (!/^[A-Z0-9.^=\-&]{1,20}$/.test(v)) { showToast('รูปแบบ symbol ไม่ถูกต้อง'); return; }
   if (v === 'BTC' || v === 'ETH' || v === 'SOL') v += '-USD';
   if (v === 'GOLD') v = 'GC=F';
-  const w = sgGetWatch();
-  if (w.includes(v)) { showToast(v + ' อยู่ใน Watchlist แล้ว'); return; }
-  w.push(v); sgSaveWatch(w); inp.value = '';
-  const a = sgAssetFromWatch(v);
+  sgCloseMarketPick();
+  if (!sgIsBareSym(v)) { sgPutWatch(v); return; }
+  const btn = document.getElementById('sgWatchBtn');
+  _sgAdding = true; if (btn) { btn.disabled = true; btn.textContent = 'กำลังเช็ก…'; }
+  try {
+    const [th, us] = await Promise.all([sgProbe(v + '.BK'), sgProbe(v)]);
+    const sym = sgPickMarket(th, us);
+    if (sym) sgPutWatch(sym); else sgShowMarketPick(v, th, us);
+  } finally { _sgAdding = false; if (btn) { btn.disabled = false; btn.textContent = '+ เพิ่ม'; } }
+}
+function sgPutWatch(v) {
+  const inp = document.getElementById('sgWatchInput');
+  sgCloseMarketPick();
+  const w = sgGetWatch(), a = sgAssetFromWatch(v);
+  if (w.includes(v)) { showToast(a.label + ' (' + sgKindLabel(a.kind) + ') อยู่ใน Watchlist แล้ว'); return; }
+  w.push(v); sgSaveWatch(w); if (inp) inp.value = '';
+  showToast('เพิ่ม ' + a.label + ' (' + sgKindLabel(a.kind) + ') แล้ว');
+  sgLoadWatchItem(a);
+}
+function sgLoadWatchItem(a) {
   sgRenderList();
-  sgLoadAsset(a).then(() => { sgRenderList(); sgSaveSummary(sgAssetList()); });
+  return sgLoadAsset(a).then(() => { sgRenderList(); sgSaveSummary(sgAssetList()); });
+}
+function sgCloseMarketPick() { const el = document.getElementById('sgMarketPick'); if (el) el.innerHTML = ''; }
+function sgShowMarketPick(v, th, us) {
+  const el = document.getElementById('sgMarketPick'); if (!el) return;
+  const txt = r => r.none ? 'ไม่พบข้อมูล' : r.err ? r.err : (r.currency === 'THB' ? '฿' : r.currency === 'USD' ? '$' : '') + sgFmtNum(r.last, 2);
+  const btn = (r, name) => '<button type="button" class="sg-btn" data-s="' + esc(r.sym) + '" onclick="sgPutWatch(this.dataset.s)">' + name + ' · ' + esc(txt(r)) + '</button>';
+  const head = !th.none && !us.none && !th.err && !us.err ? esc(v) + ' มีทั้งหุ้นไทยและหุ้น US (คนละบริษัท) ต้องการตัวไหน?'
+    : th.none && us.none ? 'ไม่พบ ' + esc(v) + ' ทั้งสองตลาด ตรวจตัวสะกดอีกครั้ง หรือเลือกตลาดเพื่อเพิ่มไว้ก่อน'
+    : 'เช็ก ' + esc(v) + ' ได้ไม่ครบสองตลาด เลือกตลาดเอง';
+  el.innerHTML = '<div class="sg-pick"><div>' + head + '</div><div class="sg-pick-btns">' + btn(th, 'หุ้นไทย') + btn(us, 'US') +
+    '<button type="button" class="bill-chip" onclick="sgCloseMarketPick()">ยกเลิก</button></div></div>';
+}
+
+// ตัวที่เก็บผิดตลาดไว้แล้ว: ให้ผู้ใช้กดสลับเอง (ไม่แก้ให้อัตโนมัติ เพราะอาจตั้งใจติดตามหุ้น US)
+function sgOtherMarket(a) {
+  if (a.held) return null;
+  if (a.kind === 'set') return a.sym.replace(/\.BK$/, '');
+  return a.kind === 'us' && sgIsBareSym(a.sym) ? a.sym + '.BK' : null;
+}
+function sgSwitchBtn(a) {
+  const to = sgOtherMarket(a); if (!to) return '';
+  return '<button type="button" class="bill-chip sg-switch" data-s="' + esc(a.sym) + '" onclick="event.stopPropagation();sgSwitchMarket(this.dataset.s,this)">เปลี่ยนเป็น' + (a.kind === 'set' ? 'หุ้น US' : 'หุ้นไทย') + '</button>';
+}
+async function sgSwitchMarket(sym, btn) {
+  const from = sgAssetFromWatch(sym), to = sgOtherMarket(from); if (!to) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'กำลังเช็ก…'; }
+  const r = await sgProbe(to), a = sgAssetFromWatch(to);
+  if (r.none || r.err) { showToast(r.none ? 'ไม่พบ ' + a.label + ' ในตลาด' + (a.kind === 'set' ? 'หุ้นไทย' : 'หุ้น US') : r.err); sgRenderList(); return; }
+  const w = sgGetWatch(), i = w.indexOf(sym); if (i < 0) return; // ถูกลบระหว่างรอ
+  if (w.includes(to)) w.splice(i, 1); else w[i] = to; // อยู่ตำแหน่งเดิมในรายการ
+  sgSaveWatch(w);
+  if (window._sgOpen === from.key) window._sgOpen = a.key;
+  showToast('เปลี่ยน ' + a.label + ' เป็น' + (a.kind === 'set' ? 'หุ้นไทย' : 'หุ้น US') + 'แล้ว');
+  return sgLoadWatchItem(a);
 }
 function sgRemoveWatch(sym) {
   const w = sgGetWatch().filter(s => s !== sym); sgSaveWatch(w);

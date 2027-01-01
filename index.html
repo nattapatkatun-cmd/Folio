@@ -934,10 +934,11 @@ if (window._folioReady) tryAttachListeners();
     <div class="card" style="margin-bottom:14px;">
       <div class="card-title">สินทรัพย์ของคุณ <button class="action" onclick="sgLoadAll(true)">↻ โหลดใหม่ทั้งหมด</button></div>
       <div class="sg-watch-row">
-        <input class="form-input" id="sgWatchInput" placeholder="เพิ่ม Watchlist เช่น VOO, AAPL, PTT.BK, BTC" onkeydown="if(event.key==='Enter')sgAddWatch()">
-        <button class="sg-btn" onclick="sgAddWatch()">+ เพิ่ม</button>
+        <input class="form-input" id="sgWatchInput" placeholder="เพิ่ม Watchlist เช่น VOO, AAPL, PTT, BTC" onkeydown="if(event.key==='Enter')sgAddWatch()">
+        <button class="sg-btn" id="sgWatchBtn" onclick="sgAddWatch()">+ เพิ่ม</button>
       </div>
-      <div class="sg-msub" style="margin-top:4px;">หุ้นไทยต้องลงท้าย .BK · กดที่รายการเพื่อดูรายละเอียด</div>
+      <div id="sgMarketPick" aria-live="polite"></div>
+      <div class="sg-msub" style="margin-top:4px;">พิมพ์ชื่อหุ้นได้เลย ถ้ามีทั้งในไทยและ US แอปจะให้เลือก · กดที่รายการเพื่อดูรายละเอียด</div>
       <div id="sgAssetList" style="margin-top:6px;"></div>
       <details class="sg-howto"><summary>วิธีอ่าน</summary><div>
         <b>RSI-W</b> = RSI รายสัปดาห์ (ต่ำกว่า 30 = ถูกขายหนัก) · <b>EMA200</b> = ราคาอยู่สูง/ต่ำกว่าเส้นเฉลี่ย 200 วันกี่ % · ป้าย <span class="sg-badge sg-b-buy">เดือนนี้ซื้อเพิ่ม</span> ขึ้นเมื่อ RSI-W &lt; 30 <u>หรือ</u> ราคาต่ำกว่า EMA200 และจะแสดงในตาราง DCA ด้วย · ป้าย <span class="sg-badge sg-b-hot">ร้อนแรง</span> = RSI-W &gt; 70 ไม่ควรเร่งซื้อ<br>

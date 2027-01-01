@@ -759,6 +759,11 @@ body:has(.modal-overlay.open) .bill-fab { display: none !important; } /* ซ่�
 .sg-btn { font-family: var(--font); font-size: 12px; background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
 .sg-watch-row { display: flex; gap: 6px; }
 .sg-watch-row input { flex: 1; min-width: 0; }
+.sg-pick { font-size: 12px; line-height: 1.5; border: 0.5px solid var(--border2); border-radius: var(--radius-sm); padding: 10px; margin-top: 8px; }
+.sg-pick-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.sg-pick-btns button, .sg-switch { min-height: 44px; }
+.sg-switch { padding: 3px 14px; }
+.sg-switch-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 @media (max-width: 430px) {
   .sg-macro-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sg-mval { font-size: 15px; }
