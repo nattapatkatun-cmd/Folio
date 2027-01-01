@@ -270,6 +270,7 @@ function attachFirebaseListeners() {
   });
   FB.listen('networth_items', docs => nwOnItems(docs));
   FB.listen('networth_months', docs => nwOnMonths(docs));
+  FB.listen('cashflow_items', docs => cfOnItems(docs));
   FB.listen('subscriptions', docs => {
     state.subscriptions = docs;
     if (typeof window.billOnData === 'function') window.billOnData();
@@ -413,6 +414,9 @@ if (window._folioReady) tryAttachListeners();
 
     <!-- ความมั่งคั่งสุทธิ (nwPaint ใน js/networth.js) -->
     <button type="button" class="card ov-cash" id="ovNw" onclick="nwOpen()" aria-label="ความมั่งคั่งสุทธิ เปิดรายการสินทรัพย์และหนี้"></button>
+
+    <!-- Cashflow 90 วันและเงินสำรอง (cfPaint ใน js/cashflow.js) -->
+    <button type="button" class="card ov-cash" id="ovCf" onclick="cfOpen()" aria-label="เงิน 90 วันข้างหน้าและเงินสำรองฉุกเฉิน"></button>
 
     <!-- Phase 11: Decision Alerts -->
     <div class="ov-p11" id="p11AlertsWrap" style="display:none;">
@@ -1293,6 +1297,47 @@ if (window._folioReady) tryAttachListeners();
   </div>
 </div>
 
+<!-- ─── Cashflow และเงินสำรองฉุกเฉิน (อยู่ก่อน nw-item-modal เพื่อให้ฟอร์มยอดเงินเปิดทับได้) ─── -->
+<div class="modal-overlay" id="cf-modal">
+  <div class="modal nw-modal">
+    <div class="nw-top"><h3>🔮 เงิน 90 วันข้างหน้า</h3><button type="button" class="nw-x" onclick="closeModal('cf-modal')" aria-label="ปิด">✕</button></div>
+    <div id="cf-top"></div>
+    <div id="cfChartWrap" class="nw-chart" style="margin-top:12px;"><canvas id="cfChart"></canvas></div>
+    <div class="nw-head"><b>🛟 เงินสำรองฉุกเฉิน</b></div>
+    <div id="cf-fund"></div>
+    <div class="nw-head"><b>รายการล่วงหน้าที่กรอกเอง</b><button type="button" class="bill-chip" onclick="cfOpenItem('')">+ เพิ่ม</button></div>
+    <div id="cf-items"></div>
+    <div class="nw-head"><b>เงินเข้าออกที่จะถึง</b></div>
+    <div id="cf-events"></div>
+    <details id="cf-set"><summary class="cf-more">⚙️ ตั้งค่าการคำนวณ</summary>
+      <div class="modal-form">
+        <div class="form-group"><label class="form-label" for="cf-spend">ค่าใช้จ่ายทั่วไปต่อเดือน (฿) ไม่รวมผ่อนและ Subscription</label><input class="form-input" id="cf-spend" type="number" inputmode="decimal" min="0" step="any" onchange="cfSetNum('spend', this)"></div>
+        <div class="form-group"><label class="form-label" for="cf-target">เป้าเงินสำรอง (เดือน)</label><input class="form-input" id="cf-target" type="number" inputmode="numeric" min="1" max="36" step="1" onchange="cfSetNum('target', this)"></div>
+        <label class="cf-check"><input type="checkbox" id="cf-fixed" onchange="cfSave({ fixed: this.checked })"> นับฝากประจำเป็นเงินสำรองด้วย</label>
+        <div class="form-group"><span class="form-label">หมวดจำเป็น</span><div id="cf-cats" class="cf-cats"></div></div>
+      </div>
+    </details>
+  </div>
+</div>
+<div class="modal-overlay" id="cf-item-modal">
+  <div class="modal">
+    <h3 id="cf-title">เพิ่มรายการล่วงหน้า</h3>
+    <div class="modal-form">
+      <div class="form-group"><label class="form-label" for="cf-type">ประเภท</label><select class="form-select" id="cf-type" onchange="cfFormHint()"><option value="in">เงินเข้า</option><option value="out">เงินออก</option></select></div>
+      <div class="form-group"><label class="form-label" for="cf-name">ชื่อ</label><input class="form-input" id="cf-name" maxlength="60" placeholder="เช่น โบนัส เบี้ยประกัน"></div>
+      <div class="form-group"><label class="form-label" for="cf-amount">ยอดเงิน (฿)</label><input class="form-input" id="cf-amount" type="number" inputmode="decimal" min="0" step="any"></div>
+      <div class="form-group"><label class="form-label" for="cf-repeat">เกิดขึ้น</label><select class="form-select" id="cf-repeat" onchange="cfFormHint()"><option value="once">ครั้งเดียว</option><option value="monthly">ทุกเดือน</option><option value="yearly">ทุกปี</option></select></div>
+      <div class="form-group"><label class="form-label" for="cf-date" id="cf-date-label">วันที่</label><input class="form-input" id="cf-date" type="date"></div>
+      <div class="bar-note" id="cf-hint"></div>
+      <div class="modal-actions">
+        <button class="btn-ghost" onclick="closeModal('cf-item-modal')">ยกเลิก</button>
+        <button class="btn-primary" onclick="cfSaveItem()">บันทึก</button>
+      </div>
+      <button type="button" class="btn-ghost nw-del" id="cf-del" onclick="cfDeleteItem()">🗑️ ลบรายการนี้</button>
+    </div>
+  </div>
+</div>
+
 <!-- ─── ความมั่งคั่งสุทธิ ─── -->
 <div class="modal-overlay" id="nw-modal">
   <div class="modal nw-modal">
@@ -1681,5 +1726,6 @@ if (window._folioReady) tryAttachListeners();
 <script src="js/ai.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/networth.js"></script>
+<script src="js/cashflow.js"></script>
 </body>
 </html>

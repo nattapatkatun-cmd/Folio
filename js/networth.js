@@ -103,7 +103,7 @@ function nwNow() {
     cards: billCards().map(card => ({ card, stmtDay: (billRwProfile(card) || {}).stmtDay || null }))
   });
 }
-function nwOnItems(docs) { nwState.items = docs; nwState.itemsLoaded = true; nwRefresh(); }
+function nwOnItems(docs) { nwState.items = docs; nwState.itemsLoaded = true; nwRefresh(); renderAlerts(); }
 // จุดที่มาจากเครื่องอื่นต้องไม่กระตุ้นให้เขียนกลับ ไม่งั้นสองเครื่องที่ราคาต่างกันจะเขียนทับกันไม่จบ
 function nwOnMonths(docs) { const first = !nwState.monthsLoaded; nwState.months = docs; nwState.monthsLoaded = true; nwPaint(); if (first) nwSaveSoon(); }
 function nwRefresh() { nwPaint(); nwSaveSoon(); }
@@ -124,6 +124,7 @@ function nwSaveMonth() {
 const nwMoney = v => (v < 0 ? '−' : '') + billFmt0(Math.abs(v));
 const nwDate = iso => new Date(iso + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
 function nwPaint() {
+  if (typeof cfPaint === 'function') cfPaint(); // ใช้ยอดเงินและหนี้บัตรชุดเดียวกัน
   const el = document.getElementById('ovNw');
   if (!el) return;
   const c = nwNow(), stale = c.rows.filter(r => r.stale).length, prev = nwState.months.find(m => m.id === billAddMonths(todayISO().slice(0, 7), -1));
@@ -255,4 +256,4 @@ async function nwDeleteItem() {
   closeModal('nw-item-modal');
 }
 
-if (typeof module !== 'undefined') module.exports = { nwCalc, nwCardOwed, nwGoldPrice, nwSeries, NW_KINDS };
+if (typeof module !== 'undefined') module.exports = { nwCalc, nwCardOwed, nwCardSpend, nwGoldPrice, nwSeries, nwRound, nwDays, NW_KINDS };

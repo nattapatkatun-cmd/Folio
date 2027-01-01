@@ -102,6 +102,8 @@ function billAlerts() {
         text: `💰 DCA ${late === 0 ? 'ถึงรอบวันนี้' : 'เลยกำหนด ' + late + ' วัน'} · ${names.slice(0, 2).join(', ')}${names.length > 2 ? ' และอีก ' + (names.length - 2) + ' แผน' : ''} · ${billFmt0(due.reduce((a, x) => a + (Number(x.d.amount) || 0), 0))}` });
     }
   } catch (e) {}
+  // 5) เงินจะติดลบใน 90 วัน (js/cashflow.js)
+  try { const a = cfAlert(); if (a) out.push(a); } catch (e) {}
   const hid = billAlertsDismissed();
   return out.filter(a => hid[a.key] !== today).sort((a, b) => (a.level === b.level ? 0 : a.level === 'danger' ? -1 : 1) || a.sort - b.sort);
 }
@@ -117,10 +119,12 @@ function billAlertDismiss(key, ev) {
 function billAlertGo(page, tab) {
   if (page === 'bills') { billState.tab = tab; try { localStorage.setItem('folio_bill_tab', tab); } catch (e) {} }
   showPage(page);
+  if (tab === 'cashflow') cfOpen();
   if (tab === 'dca') document.getElementById('dcaPlanCard').scrollIntoView({ block: 'center' });
 }
 // การ์ดกระแสเงินสดเดือนนี้บนหน้าภาพรวม — ตัวเลขชุดเดียวกับหัวหน้าบิลและแท็บงบ
 function renderOvCash() {
+  if (typeof cfPaint === 'function') cfPaint();
   const el = document.getElementById('ovCash');
   if (!el) return;
   const t = billMonthTotals(todayISO().slice(0, 7));
