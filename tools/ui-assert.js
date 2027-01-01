@@ -1228,14 +1228,38 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       await p.mouse.click(195, 100); assert.equal(await shown(), 'lock'); assert.equal(await p.evaluate(() => document.body.inert), true);
       // เปิดใหม่ + ลิงก์จากแอป: ล็อกก่อน แล้วไปต่อหลังปลด · รูปที่แชร์มายังอยู่ครบ
       await p.goto('about:blank'); await p.goto(site + '?share-target=1'); await p.waitForTimeout(500); assert.equal(await shown(), 'lock');
-      await p.evaluate(() => { window.__got = null; billProcessImages = f => { window.__got = f.length; }; window._billLoaded = true; return caches.open('folio-share').then(c => c.put('/Folio/__share/file-0', new Response(new Blob(['x'], { type: 'image/png' })))); });
+      await p.evaluate(() => { window.__got = null; billProcessImages = f => { window.__got = f.length; return true; }; window._billLoaded = true; return caches.open('folio-share').then(c => c.put('/Folio/__share/file-0', new Response(new Blob(['x'], { type: 'image/png' })))); });
       assert.ok(p.url().includes('share-target')); assert.equal(await p.evaluate(() => window.__got), null);
       await finger(true); await p.click('#pvUnlockBtn'); await p.waitForFunction(() => window.__got === 1); assert.equal(await shown(), '');
       assert.ok(!p.url().includes('share-target')); assert.equal(await p.evaluate(() => document.body.inert), false);
+      // ปลดแล้วหน้าโหลดใหม่ (แชร์รูป/อัปเดตเวอร์ชัน) ไม่ถามซ้ำ · ทิ้งไว้เกิน 1 นาทีถามเหมือนเดิม
+      await p.reload(); await p.waitForTimeout(300); assert.equal(await shown(), '', 'โหลดใหม่ทันทีต้องไม่ล็อก');
+      // พับไว้นานโดยยังไม่เคยกลับมาดู แล้วถูกโหลดใหม่ = ต้องล็อก
+      await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); const n = Date.now; pvAway = n() - 61000; });
+      await finger(false); await p.reload(); await p.waitForTimeout(300); assert.equal(await shown(), 'lock', 'พับไว้เกิน 1 นาทีแล้วโหลดใหม่ต้องล็อก');
+      await finger(true); await p.click('#pvUnlockBtn'); await p.waitForFunction(() => !pvLocked);
+      // แตะแจ้งเตือนตอนแอปเปิดค้าง: หน้าเก่ากลับมาแล้วถูกแทนด้วยหน้าใหม่ → ถามครั้งเดียว
+      await ctx.addInitScript(() => { const c = navigator.credentials; if (!c) return; const get = c.get.bind(c); c.get = o => { localStorage.setItem('test_asks', Number(localStorage.getItem('test_asks') || 0) + 1); return get(o); }; });
+      await p.reload(); await p.waitForFunction(() => !pvLocked); await p.evaluate(() => localStorage.removeItem('test_asks'));
+      await state('hidden'); await p.evaluate(() => { pvAway = Date.now() - 61000; pvMark(); }); await state('visible'); assert.equal(await shown(), 'lock');
+      await p.goto(site + '?share-target=1'); await p.waitForFunction(() => !pvLocked); await p.waitForTimeout(600);
+      assert.equal(await p.evaluate(() => localStorage.getItem('test_asks')), '1', 'ต้องถามปลดล็อกครั้งเดียว');
+      // รูปที่แชร์: หน้าโหลดใหม่กลางคัน → อ่านต่อ · เปิดหน้าตรวจแล้วจึงลบ · อ่านไม่ผ่าน 3 ครั้งแล้วเลิก
+      const left = () => p.evaluate(async () => (await (await caches.open('folio-share')).keys()).length);
+      const put = () => p.evaluate(async () => { await (await caches.open('folio-share')).put('/Folio/__share/file-1-0', new Response(new Blob(['x'], { type: 'image/png' }))); });
+      const launch = result => p.evaluate(async result => { window._billLoaded = true; let n = 0; billProcessImages = async f => { n = f.length; return result === 'reload' ? new Promise(() => {}) : result; }; const done = billHandleShareLaunch(); await (result === 'reload' ? new Promise(r => setTimeout(r, 100)) : done); return n; }, result);
+      await put(); assert.equal(await launch('reload'), 1); await p.goto('about:blank'); await p.goto(site);
+      await p.waitForFunction(() => document.getElementById('page-bills').classList.contains('active')); assert.ok(await left() > 0, 'รูปต้องยังอยู่หลังโหลดใหม่');
+      await p.evaluate(() => caches.delete('folio-share')); await put();
+      assert.equal(await launch(true), 1); assert.equal(await left(), 0);
+      await put(); await launch(false); await launch(false); assert.equal(await left(), 2); await launch(false); assert.equal(await left(), 0); assert.equal(await launch(true), 0);
+      // กำลังอ่านบิลหรือตรวจบิลอยู่ ห้ามโหลดหน้าใหม่เอง
+      await p.reload(); await p.waitForTimeout(300);
+      assert.deepEqual(await p.evaluate(() => { const a = [folioBusy()]; billBusy(true, 'x'); a.push(folioBusy()); billBusy(false); openModal('bill-confirm-modal'); a.push(folioBusy()); closeModal('bill-confirm-modal'); a.push(folioBusy()); return a; }), [false, true, true, false]);
       // ปิดล็อกต้องสแกนผ่าน
       await finger(false); await p.evaluate(() => pvLockToggle()); assert.ok(await p.evaluate(() => localStorage.getItem('folio_lock')));
       // สแกนไม่ได้ → ออกจากระบบ ล็อกหาย และเหลือหน้าเข้าสู่ระบบ
-      await p.goto('about:blank'); await p.goto(site); await p.waitForTimeout(500); assert.equal(await shown(), 'lock');
+      await p.goto('about:blank'); await ctx.addInitScript(() => localStorage.removeItem('folio_lock_seen')); await p.goto(site); await p.waitForTimeout(500); assert.equal(await shown(), 'lock');
       p.once('dialog', d => d.accept());
       await ctx.addInitScript(() => { window.__auth.user = null; });
       await Promise.all([p.waitForEvent('load'), p.click('#pvLostBtn')]); await p.waitForTimeout(500);

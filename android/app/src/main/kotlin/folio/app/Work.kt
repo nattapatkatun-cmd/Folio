@@ -37,8 +37,10 @@ class FolioApp : Application() {
     val configured get() = FirebaseApp.getApps(this).isNotEmpty()
     val account get() = if (configured) FirebaseAuth.getInstance().currentUser else null
 
-    fun lookForBills() {
-        if (photos.scan() > 0) Notices(this).bills(photos.waiting().size)
+    /** `remind`: also of those found before, whose notification may be gone, e.g. after a restart of the phone. */
+    fun lookForBills(remind: Boolean = false) {
+        val found = photos.scan()
+        if (found > 0 || remind && photos.waiting().isNotEmpty()) Notices(this).bills(photos.waiting().size, quiet = found == 0)
     }
 
     /** The reminders and the widget. False when it should be tried again later. */
@@ -103,6 +105,12 @@ object Work {
         WorkManager.getInstance(context).enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, work)
     }
 
+    /** On every opening of Folio: a phone that saves battery may hold the photo trigger back for hours. */
+    fun look(context: Context) {
+        val work = OneTimeWorkRequestBuilder<LookWorker>().setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build()
+        WorkManager.getInstance(context).enqueueUniqueWork("look", ExistingWorkPolicy.REPLACE, work)
+    }
+
     fun other(tags: Set<String>) = NAMES.first { it !in tags }
     fun stopPhotos(context: Context) = NAMES.forEach { WorkManager.getInstance(context).cancelUniqueWork(it) }
     val NAMES = listOf("photos-a", "photos-b")
@@ -114,6 +122,20 @@ class PhotoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         if (app.photos.picked().isEmpty()) return Result.success()
         Work.watchPhotos(app, Work.other(tags))   // before the look, so that nothing falls in between
         app.lookForBills()
+        return Result.success()
+    }
+}
+
+class LookWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext as FolioApp
+        if (app.photos.picked().isEmpty()) return Result.success()
+        val blind = app.photos.access() != Access.ALL
+        Notices(app).blind(blind)
+        if (blind) return Result.success()
+        Work.stopPhotos(app)   // one watch, not one under each name
+        Work.watchPhotos(app)
+        app.lookForBills(remind = true)
         return Result.success()
     }
 }

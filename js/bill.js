@@ -1799,6 +1799,7 @@ async function billProcessImages(files, source) {
     return;
   }
   billOpenConfirm(drafts, 'อ่านจาก ' + n + ' รูป' + (sum.note ? ' · ' + sum.note : '') + ' — รูปไม่ถูกเก็บ');
+  return true; // หน้าตรวจสอบเปิดแล้ว
 }
 
 async function billProcessText(text, source) {
@@ -1810,6 +1811,7 @@ async function billProcessText(text, source) {
     await billFillFx(drafts);
     billBusy(false);
     billOpenConfirm(drafts, '');
+    return true;
   } catch (e) {
     billBusy(false);
     showToast(billGeminiErr(e));
@@ -2131,31 +2133,46 @@ function billRunAi() {
 }
 
 // ═══ Share Target (Android): sw.js เก็บไฟล์ที่แชร์ไว้ใน cache 'folio-share' แล้ว redirect มา ?share-target=1 ═══
-async function billHandleShareLaunch() {
-  const params = new URLSearchParams(location.search);
-  if (!params.has('share-target')) return;
-  await pvUnlocked(); // ล็อกอยู่: ยังไม่แตะรูปหรือ URL จนกว่าจะปลด
-  history.replaceState(null, '', location.pathname);
-  showPage('bills');
-  if (params.get('share-target') === 'error') { showToast('รับไฟล์ที่แชร์ไม่สำเร็จ ลองอีกครั้ง'); return; }
-  const files = [];
-  let text = '';
+// ไฟล์อยู่ใน cache จนหน้าตรวจสอบเปิดแล้วเท่านั้น: ถ้าหน้าโหลดใหม่หรือแอปถูกปิดกลางคัน เปิด Folio ครั้งหน้าจะอ่านต่อให้เอง
+const BILL_SHARE_TRIES = 3; // อ่านไม่ผ่านครบเท่านี้แล้วเลิก ไม่ให้รูปที่เสียกินโควตา Gemini ทุกครั้งที่เปิด
+const BILL_SHARE_AGAIN = ' — ในแอป Android ส่งใหม่ได้: กดค้างที่ไอคอน Folio > ตั้งค่าแอป > ส่งรูปชุดล่าสุดอีกครั้ง';
+async function billShareRead() {
+  const got = { files: [], text: '', keys: [], tries: 0 };
   try {
     const c = await caches.open('folio-share');
     for (const req of await c.keys()) {
       const res = await c.match(req);
-      if (res) {
-        if (req.url.endsWith('/text')) text = await res.text();
-        else { const b = await res.blob(); files.push(new File([b], 'shared', { type: b.type || 'image/jpeg' })); }
-      }
-      await c.delete(req);
+      if (!res) continue;
+      got.keys.push(req);
+      const name = new URL(req.url).pathname.split('/').pop();
+      if (name === 'tries') got.tries = Number(await res.text()) || 0;
+      else if (name.startsWith('text')) got.text += (got.text && '\n') + await res.text();
+      else { const b = await res.blob(); got.files.push(new File([b], 'shared', { type: b.type || 'image/jpeg' })); }
     }
   } catch (e) {}
+  return got;
+}
+// ลบเฉพาะที่อ่านไปแล้ว: ระหว่างอ่านอาจมีรูปชุดใหม่เข้ามา
+async function billShareForget(keys) {
+  try { const c = await caches.open('folio-share'); for (const k of keys) await c.delete(k); } catch (e) {}
+}
+async function billHandleShareLaunch() {
+  const launch = new URLSearchParams(location.search).get('share-target');
+  await pvUnlocked(); // ล็อกอยู่: ยังไม่แตะรูปหรือ URL จนกว่าจะปลด
+  if (launch !== null) { history.replaceState(null, '', location.pathname); showPage('bills'); }
+  if (launch === 'error') showToast('รับไฟล์ที่แชร์ไม่สำเร็จ' + BILL_SHARE_AGAIN);
+  const got = await billShareRead();
+  if (!got.files.length && !got.text.trim()) {
+    if (launch === '1') showToast('ไม่พบรูปหรือข้อความที่แชร์มา' + BILL_SHARE_AGAIN);
+    return;
+  }
+  showPage('bills');
+  // นับก่อนอ่าน: ถ้าหน้าพังระหว่างอ่านก็ยังนับ
+  try { await (await caches.open('folio-share')).put('/Folio/__share/tries', new Response(String(got.tries + 1))); } catch (e) {}
   // รอ Firestore โหลดรายการเดิมก่อน เพื่อให้ตรวจสลิปซ้ำได้
   for (let i = 0; i < 40 && !window._billLoaded; i++) await new Promise(r => setTimeout(r, 150));
-  if (files.length) billProcessImages(files, 'share');
-  else if (text.trim()) billProcessText(text, 'share');
-  else showToast('ไม่พบรูปหรือข้อความที่แชร์มา');
+  const shown = got.files.length ? await billProcessImages(got.files, 'share') : await billProcessText(got.text, 'share');
+  if (shown || got.tries + 1 >= BILL_SHARE_TRIES) await billShareForget([...got.keys, '/Folio/__share/tries']);
 }
 try {
   if (localStorage.getItem('folio_bill_view') === 'year') billState.view = 'year';

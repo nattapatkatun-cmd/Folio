@@ -85,6 +85,16 @@ class Photos(private val context: Context, private val now: () -> Long = System:
         return names.map { (id, name) -> AlbumRow(id, name, counts[id] ?: 0) }.sortedWith(compareBy({ !looksLikeSlips(it.name) }, { -it.count }, { it.name }))
     }
 
+    /** The next photos to review, with their copies. Those deleted in the meantime stop waiting, or they would hide the ones after them. */
+    fun next(): Pair<List<Long>, List<Uri>> {
+        while (true) {
+            val ids = waiting().take(BATCH)
+            val copies = copies(ids)
+            if (ids.isEmpty() || copies.isNotEmpty()) return ids to copies
+            handled(ids, sent = false)
+        }
+    }
+
     /** Copies of the photos for the browser, which may not read the originals. Those deleted in the meantime are left out. */
     fun copies(ids: List<Long>): List<Uri> = copiesOf(ids.map { ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI, it) })
     fun copiesOf(photos: List<Uri>): List<Uri> {
