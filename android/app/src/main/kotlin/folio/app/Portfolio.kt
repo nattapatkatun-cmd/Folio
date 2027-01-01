@@ -64,8 +64,11 @@ class Portfolio(private val context: Context, private val zone: ZoneId = ZoneId.
         List(a.length()) { a.getJSONObject(it).run { Bill(Kind.valueOf(getString("kind")), getString("name"), getDouble("amount"), LocalDate.parse(getString("date")), getString("card")) } }
     }.filter { it.date >= today() }.sortedBy { it.date }
 
+    /** When the reminders were last read from Folio; 0 when never. */
+    val readAt get() = prefs.getLong("readAt", 0)
+
     /** For another account. */
-    fun forget() = prefs.edit { remove("bills"); remove("saidBills"); remove("plans"); remove("said"); remove("url"); remove("key"); remove("totals") }
+    fun forget() = prefs.edit { remove("bills"); remove("readAt"); remove("saidBills"); remove("plans"); remove("said"); remove("url"); remove("key"); remove("totals") }
 
     suspend fun readTotals(now: Long = System.currentTimeMillis()): Boolean {
         val url = (prefs.getString("url", null) ?: SHEET).toUri().buildUpon()
@@ -85,7 +88,7 @@ class Portfolio(private val context: Context, private val zone: ZoneId = ZoneId.
         val bills = JSONArray((cardBills(cloud.cards()) + cloud.subscriptions().mapNotNull { subBill(it, today) }).map {
             JSONObject().put("kind", it.kind.name).put("name", it.name).put("amount", it.amount).put("date", it.date.toString()).put("card", it.card)
         })
-        prefs.edit { putString("bills", bills.toString()); putString("url", url); putString("key", key); putString("plans", plans.toString()) }
+        prefs.edit { putString("bills", bills.toString()); putLong("readAt", System.currentTimeMillis()); putString("url", url); putString("key", key); putString("plans", plans.toString()) }
     }
 
     /** What to remind of now; it counts as said. Call after readCloud. */

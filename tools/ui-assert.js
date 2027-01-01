@@ -1250,6 +1250,40 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     } catch (e) { failed++; console.log('FAIL แอปเฟส 4', (e.stack || e.message).split('\n').slice(0, 9).join(' ')); }
     errors.push(...s.errors); await s.b.close();
   }
+  { // ก.ล.ต. ไม่รับ key → สัญญาณกองทุนใช้ NAV จากแท็บ History ใน Sheet
+    const s = await lib.open(null, '', { fake: true });
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    const reply = (r, b) => r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(b) });
+    let sheet = 0;
+    await s.p.route('https://folio-proxy.ojo0308.workers.dev/**', r => reply(r, r.request().url().includes('fund_search') ?
+      { error: 'invalid key (401)', status: 401, v2: 'HTTP 401 { "statusCode": 401, "message": "Access denied" }', v1: 'HTTP 401 { "statusCode": 401 }' } : {}));
+    await s.p.route('https://script.google.com/**', r => {
+      if (!r.request().url().includes('nav_history')) return reply(r, {});
+      sheet++;
+      const rows = []; let v = 10; // 200 วัน เสาร์-อาทิตย์ NAV ซ้ำวันศุกร์
+      for (let i = 200; i >= 0; i--) { const d = new Date(Date.now() - i * 86400000); if (![0, 6].includes(d.getUTCDay())) v += i % 3 ? 0.05 : -0.04; rows.push([d.toISOString().slice(0, 10), +v.toFixed(4)]); }
+      return reply(r, { ok: true, series: { 'K-ATECH': rows, 'K-VIETNAM': rows } });
+    });
+    try {
+      const r = await s.p.evaluate(async () => {
+        window._PORTFOLIO_SHEET_URL = 'https://script.google.com/x/exec'; localStorage.removeItem('folio_sgFundSeries'); localStorage.removeItem('folio_sgProj');
+        state.holdings = ['K-ATECH', 'K-VIETNAM', 'K-CASH-A'].map((n, i) => ({ id: 'f' + i, type: 'fund', name: n, ticker: n, shares: 10, avgPrice: 9, currency: 'THB', broker: 'KBank' }));
+        while (_sgLoading || _sgFundLoading) await new Promise(r => setTimeout(r, 50));
+        localStorage.removeItem('folio_sgFundSeries'); window._sgData = {};
+        showPage('signals'); await sgLoadAll(true);
+        const list = sgHeldFundList(), got = list.map(a => window._sgData[a.key]);
+        sgOpen(list[0].key);
+        return { st: got.map(x => x.status), n: got[0].a && got[0].a.n, rsi: got[0].a && got[0].a.rsiW, note: document.getElementById('sgSecNote').textContent, rows: document.getElementById('sgAssetList').textContent, detail: document.getElementById('sgDetail').textContent };
+      });
+      assert.deepEqual(r.st, ['ok', 'ok', 'error']);
+      assert.ok(r.n > 135 && r.n < 150, 'นับเฉพาะวันที่ NAV เปลี่ยน ' + r.n); assert.ok(r.rsi > 0);
+      assert.match(r.note, /SEC_KEY.*secopendata.*Sheet แทน 2 กอง/); assert.doesNotMatch(r.rows, /statusCode|Access denied/);
+      assert.match(r.detail, /ใช้ NAV จาก Sheet เพราะ.*EMA200/); assert.ok(sheet <= 2, 'ขอ Sheet ครั้งเดียวต่อรอบ ' + sheet);
+      if (process.env.SHOT) await s.p.screenshot({ path: process.env.SHOT });
+      passed++; console.log('PASS ก.ล.ต. ไม่รับ key → สัญญาณกองทุนใช้ NAV จาก Sheet');
+    } catch (e) { failed++; console.log('FAIL สัญญาณจาก Sheet', (e.stack || e.message).split('\n').slice(0, 9).join(' ')); }
+    errors.push(...s.errors); await s.b.close();
+  }
   // จอกาง (Fold 8 ด้านใน): แผงรายละเอียดบิล + แผง AI
   await Promise.all([[640, 740], [680, 760], [830, 740]].map(async ([width, height]) => {
     const s = await lib.open({ width, height });

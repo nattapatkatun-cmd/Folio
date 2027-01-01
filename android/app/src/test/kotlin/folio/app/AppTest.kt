@@ -215,7 +215,9 @@ class AppTest {
         assertEquals(setOf("cards", "recur"), shown.map { shadowOf(it.contentIntent).savedIntent.data!!.fragment!!.removePrefix("go=") }.toSet())
         p.remindBills = false
         assertTrue(p.dueBills(at(11)).isEmpty())
+        assertTrue(p.readAt > 0)
         p.forget()
+        assertEquals(0L, p.readAt)
         assertTrue(p.bills.isEmpty())
     }
 
@@ -277,7 +279,7 @@ class AppTest {
     }
 
     @Test fun theSignedInSettings() {
-        val screen = Screen(Access.NONE, emptyList(), emptySet(), 0, false, true, true, "me@example.com", true, true, 540, "VOO ฿5,000 · พรุ่งนี้", "KTC ฿1,234 · อีก 3 วัน", "0.4", null)
+        val screen = Screen(Access.NONE, emptyList(), emptySet(), 0, false, true, true, "me@example.com", true, true, 540, "VOO ฿5,000 · พรุ่งนี้", "KTC ฿1,234 · อีก 3 วัน", "อ่านจาก Folio ล่าสุด 1 ม.ค. 09:30", "0.5", null)
         ActivityScenario.launch(SettingsActivity::class.java).use { s ->
             s.onActivity { it.setContent { Look { SettingsScreen(screen, object : Actions {}) } } }
             repeat(5) { Thread.sleep(100); shadowOf(android.os.Looper.getMainLooper()).idle() }
