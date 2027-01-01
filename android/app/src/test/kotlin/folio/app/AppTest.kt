@@ -21,6 +21,8 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.compose.setContent
+import androidx.browser.trusted.TrustedWebActivityIntentBuilder.EXTRA_SHARE_DATA
+import androidx.core.content.ContextCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkInfo
@@ -139,6 +141,11 @@ class AppTest {
         val folio = Robolectric.buildActivity(FolioActivity::class.java, FolioActivity.share(app, copies)).get()
         val trusted = FolioActivity::class.java.getDeclaredMethod("isTrustedContentUri", Uri::class.java).apply { isAccessible = true }
         assertEquals(true, trusted.invoke(folio, copies[0]))
+        // Chrome drops photos that are not in the ClipData too. Started as TrustedWebActivityIntent does.
+        ContextCompat.startActivity(folio, Intent(Intent.ACTION_VIEW).putExtra(EXTRA_SHARE_DATA, shared.toBundle()), null)
+        val sent = shadowOf(folio).nextStartedActivity
+        assertEquals(copies, List(sent.clipData!!.itemCount) { sent.clipData!!.getItemAt(it).uri })
+        assertTrue(sent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
         // Deleted photos do not hide the one after them.
         allow(Manifest.permission.READ_MEDIA_IMAGES)
         photos.pick("k", "K PLUS", true)
