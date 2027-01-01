@@ -15,8 +15,8 @@ android {
         minSdk = 33
         targetSdk = 36
         // Raise both to release: .github/workflows/android.yml does the rest.
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
     }
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }

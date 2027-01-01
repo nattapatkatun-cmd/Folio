@@ -33,6 +33,7 @@ class FolioActivity : LauncherActivity() {
     override fun launchTwa() {
         Work.start(this)
         Work.soon(this, minutes = 5)   // the widget and the reminder, after what is about to be changed
+        Work.look(this)
         super.launchTwa()
     }
 

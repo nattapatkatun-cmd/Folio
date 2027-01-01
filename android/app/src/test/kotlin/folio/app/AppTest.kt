@@ -54,6 +54,7 @@ class FakePhotos : ContentProvider() {
     data class Row(val id: Long, val album: String, val name: String, val added: Long)
     val rows = ArrayList<Row>()
     lateinit var file: File
+    val gone = HashSet<Long>()
     override fun onCreate() = true
     override fun query(uri: Uri, columns: Array<String>?, where: String?, args: Array<String>?, sort: String?) = MatrixCursor(columns!!).also { c ->
         rows.filter { where == null || it.added >= args!![0].toLong() }.forEach { r ->
@@ -61,7 +62,10 @@ class FakePhotos : ContentProvider() {
         }
     }
     override fun getType(uri: Uri) = "image/png"
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        if (uri.lastPathSegment?.toLongOrNull() in gone) throw java.io.FileNotFoundException()
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
     override fun insert(uri: Uri, v: ContentValues?) = null
     override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
     override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
@@ -135,6 +139,16 @@ class AppTest {
         val folio = Robolectric.buildActivity(FolioActivity::class.java, FolioActivity.share(app, copies)).get()
         val trusted = FolioActivity::class.java.getDeclaredMethod("isTrustedContentUri", Uri::class.java).apply { isAccessible = true }
         assertEquals(true, trusted.invoke(folio, copies[0]))
+        // Deleted photos do not hide the one after them.
+        allow(Manifest.permission.READ_MEDIA_IMAGES)
+        photos.pick("k", "K PLUS", true)
+        (101L..111L).forEach { add(it) }
+        photos.scan()
+        gallery.gone += 101L..110L
+        val (ids, left) = photos.next()
+        assertEquals(listOf(111L), ids)
+        assertEquals(1, left.size)
+        assertEquals(listOf(111L), photos.waiting())
     }
 
     @Test fun theShareTargetIsThatOfTheWebApp() {
@@ -168,6 +182,33 @@ class AppTest {
         TapReceiver().onReceive(app, Intent(TapReceiver.IGNORE))
         assertTrue(app.photos.waiting().isEmpty())
         assertEquals(0, app.getSystemService(NotificationManager::class.java).activeNotifications.count { it.id == Notices.BILLS })
+    }
+
+    @Test fun openingFolioLooksForBillsAndSaysWhenItCannot() = runBlocking {
+        allow(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.POST_NOTIFICATIONS)
+        val notices = app.getSystemService(NotificationManager::class.java)
+        fun shown(id: Int) = notices.activeNotifications.count { it.id == id }
+        suspend fun look() = TestListenableWorkerBuilder<LookWorker>(app).build().doWork()
+        look()
+        assertTrue(WorkManager.getInstance(app).getWorkInfosForUniqueWork("photos-a").get().isEmpty())   // no album picked
+        app.photos.pick("k", "K PLUS", true)
+        add(5, at = System.currentTimeMillis() + 1000)
+        look()
+        assertEquals(WorkInfo.State.ENQUEUED, WorkManager.getInstance(app).getWorkInfosForUniqueWork("photos-a").get().single().state)
+        assertEquals(1, shown(Notices.BILLS))
+        notices.cancelAll()   // as a restart of the phone does
+        look()
+        assertEquals(1, shown(Notices.BILLS))
+        shadowOf(app as Application).denyPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        look()
+        assertEquals(1, shown(Notices.BLIND))
+        // Nor are the waiting ones given up for deleted.
+        val review = Robolectric.buildActivity(ReviewActivity::class.java, ReviewActivity.intent(app)).setup().get()
+        assertEquals(SettingsActivity::class.java.name, shadowOf(review).nextStartedActivity.component!!.className)
+        assertEquals(listOf(5L), app.photos.waiting())
+        allow(Manifest.permission.READ_MEDIA_IMAGES)
+        look()
+        assertEquals(0, shown(Notices.BLIND))
     }
 
     @Test fun dcaIsReadAndRemindedAfterTheChosenTime() = runBlocking {

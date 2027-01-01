@@ -22,17 +22,22 @@ class ReviewActivity : ComponentActivity() {
         if (savedInstanceState != null) return finish()
         val photos = (application as FolioApp).photos
         val again = intent.getBooleanExtra(AGAIN, false)
-        val ids = if (again) photos.lastSent() else photos.waiting().take(Photos.BATCH)
+        // Every photo would look deleted, and none would be waiting any more.
+        if (photos.access() != Access.ALL) {
+            startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return stop("Folio ไม่ได้รับสิทธิ์ดูรูปทั้งหมด บิลยังรอตรวจอยู่")
+        }
         // Without a connection the reading would fail and the photos would no longer be waiting.
-        if (ids.isNotEmpty() && !online(this)) return stop("ไม่มีอินเทอร์เน็ต บิลยังรอตรวจอยู่")
+        if ((if (again) photos.lastSent() else photos.waiting()).isNotEmpty() && !online(this)) return stop("ไม่มีอินเทอร์เน็ต บิลยังรอตรวจอยู่")
         lifecycleScope.launch {
-            val copies = withContext(Dispatchers.IO) { photos.copies(ids) }
-            if (copies.isEmpty()) {
-                photos.handled(ids, sent = false)
-                Toast.makeText(this@ReviewActivity, "ไม่มีรูปที่รอตรวจ", Toast.LENGTH_SHORT).show()
+            val (ids, copies) = withContext(Dispatchers.IO) {
+                if (again) photos.lastSent().let { it to photos.copies(it) }
+                else { photos.scan(); photos.next() }   // a bank app may have replaced the photo since the notification
             }
+            if (copies.isEmpty()) {
+                Toast.makeText(this@ReviewActivity, "ไม่มีรูปที่รอตรวจ", Toast.LENGTH_SHORT).show()
+            } else photos.handled(ids, sent = true)   // before Folio opens, for that looks at what is waiting
             startActivity(if (copies.isEmpty()) FolioActivity.at(this@ReviewActivity, "bills") else FolioActivity.share(this@ReviewActivity, copies))
-            if (copies.isNotEmpty()) photos.handled(ids, sent = true)
             Notices(this@ReviewActivity).bills(photos.waiting().size, quiet = true)
             finish()
         }

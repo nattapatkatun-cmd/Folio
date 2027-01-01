@@ -2909,7 +2909,7 @@ async function init() {
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (reloaded || !hadController) return; // avoid a reload loop, and skip the initial no-op claim
         reloaded = true;
-        window.location.reload();
+        if (folioBusy()) folioShowUpdateBar(); else window.location.reload();
       });
       folioSwReg = reg;
     }).catch(()=>{});
@@ -2936,6 +2936,12 @@ function folioShowUpdateBar() {
   b.onclick = () => location.reload();
   document.body.appendChild(b);
 }
+// กำลังกรอก ตรวจบิล หรืออ่านรูปอยู่: โหลดใหม่เองตอนนี้งานจะหาย
+function folioBusy() {
+  const reading = document.getElementById('billBusy');
+  return !!(document.querySelector('.modal-overlay.open') || (reading && reading.style.display !== 'none') ||
+    (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)));
+}
 async function folioCheckUpdate() {
   if (!folioSig0 || Date.now() - folioLastCheck < 30000) return;
   folioLastCheck = Date.now();
@@ -2946,8 +2952,7 @@ async function folioCheckUpdate() {
     const sig = folioSig(new DOMParser().parseFromString(await r.text(), 'text/html'));
     if (sig === folioSig0) return;
     // กันวนโหลดซ้ำ: ถ้าเพิ่งโหลดใหม่เพราะลายเซ็นนี้แล้วยังไม่ตรง ไม่ต้องโหลดอีก ให้แถบไว้แตะเอง
-    const busy = document.querySelector('.modal-overlay.open') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
-    if (busy || sessionStorage.getItem('folio_reload_sig') === sig) { folioShowUpdateBar(); return; }
+    if (folioBusy() || sessionStorage.getItem('folio_reload_sig') === sig) { folioShowUpdateBar(); return; }
     sessionStorage.setItem('folio_reload_sig', sig);
     location.reload();
   } catch (e) {}

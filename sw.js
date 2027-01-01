@@ -1,4 +1,4 @@
-const CACHE = 'folio-v27'; // v27: แก้ตามรีวิวเฟส 6–7 · v26: Cashflow และเงินสำรองฉุกเฉิน (js/cashflow.js) · v25: ความมั่งคั่งสุทธิ (js/networth.js) · v24: ประหยัดโควตา Gemini + สวิตช์ค้นเว็บในแชต · v23: หากองที่มีคลาสต่อท้ายชื่อใน ก.ล.ต. ให้เจอ และใช้ NAV เฉพาะคลาสที่ตรง · v22: สัญญาณกองทุนใช้ NAV จาก Sheet เมื่อ ก.ล.ต. ใช้ไม่ได้ · v21: หน้าภาพรวม 2 คอลัมน์ + แถบบนใหม่ · v20: ยอดบัตรให้แอป Android เตือน · v19: หน้าบิล Master-Detail บนจอใน Fold 8 · v18: ปรับธีม Soft Rose + Fold 8 breakpoint 640px + Quick Actions & AI Sheet · v17: เปลี่ยนไอคอนแอป · v16: เพิ่ม js/privacy.js · v15: เพิ่ม js/backup.js · v14: หน้าเข้าสู่ระบบ + ปรับ index.html/app.css ให้ไม่พึ่ง CSS เก่า (เฟส 7) · v13: แยก index.html เป็น css/app.css + js/*.js (เฟส 8) · v12: แคช Firebase SDK/Chart.js ให้เปิดแอปออฟไลน์ได้ (เดิมไฟล์ firebase-firestore.js ถูกตัวกรอง 'firestore' ส่งไปเครือข่ายทุกครั้ง) · v11: เพิ่ม js/bill-core.js เข้า SHELL (v10: ล้าง cache อัตราแลกเปลี่ยนที่เคยถูกเก็บค้างไว้)
+const CACHE = 'folio-v28'; // v28: รูปที่แชร์ไม่หายเมื่อหน้าโหลดใหม่ + ไม่ถามปลดล็อกซ้ำ · v27: แก้ตามรีวิวเฟส 6–7 · v26: Cashflow และเงินสำรองฉุกเฉิน (js/cashflow.js) · v25: ความมั่งคั่งสุทธิ (js/networth.js) · v24: ประหยัดโควตา Gemini + สวิตช์ค้นเว็บในแชต · v23: หากองที่มีคลาสต่อท้ายชื่อใน ก.ล.ต. ให้เจอ และใช้ NAV เฉพาะคลาสที่ตรง · v22: สัญญาณกองทุนใช้ NAV จาก Sheet เมื่อ ก.ล.ต. ใช้ไม่ได้ · v21: หน้าภาพรวม 2 คอลัมน์ + แถบบนใหม่ · v20: ยอดบัตรให้แอป Android เตือน · v19: หน้าบิล Master-Detail บนจอใน Fold 8 · v18: ปรับธีม Soft Rose + Fold 8 breakpoint 640px + Quick Actions & AI Sheet · v17: เปลี่ยนไอคอนแอป · v16: เพิ่ม js/privacy.js · v15: เพิ่ม js/backup.js · v14: หน้าเข้าสู่ระบบ + ปรับ index.html/app.css ให้ไม่พึ่ง CSS เก่า (เฟส 7) · v13: แยก index.html เป็น css/app.css + js/*.js (เฟส 8) · v12: แคช Firebase SDK/Chart.js ให้เปิดแอปออฟไลน์ได้ (เดิมไฟล์ firebase-firestore.js ถูกตัวกรอง 'firestore' ส่งไปเครือข่ายทุกครั้ง) · v11: เพิ่ม js/bill-core.js เข้า SHELL (v10: ล้าง cache อัตราแลกเปลี่ยนที่เคยถูกเก็บค้างไว้)
 const CDN_CACHE = 'folio-cdn'; // SDK/ไลบรารีที่ระบุเวอร์ชันใน URL (ไม่เปลี่ยนเนื้อหา) — เก็บข้ามการเปลี่ยน CACHE
 const SHARE_CACHE = 'folio-share'; // ไฟล์ที่แชร์เข้ามา (Share Target) — หน้าเว็บอ่านแล้วลบทิ้งเอง
 // ไฟล์ของแอป (network-first แล้ว fallback cache ตอนออฟไลน์) — ไฟล์ไหนไม่อยู่ในรายการนี้จะเป็น cache-first และค้างเวอร์ชันเก่า
@@ -26,13 +26,15 @@ async function handleShare(request) {
   try {
     const form = await request.formData();
     const cache = await caches.open(SHARE_CACHE);
-    for (const k of await cache.keys()) await cache.delete(k);
+    // ชุดก่อนที่ยังอ่านไม่เสร็จต้องอยู่ครบ จึงเพิ่มต่อท้าย · นับครั้งที่อ่านใหม่
+    const id = Date.now();
+    await cache.delete('/Folio/__share/tries');
     const files = form.getAll('files').filter(f => f && typeof f === 'object' && f.size);
     for (let i = 0; i < files.length; i++) {
-      await cache.put('/Folio/__share/file-' + i, new Response(files[i], { headers: { 'Content-Type': files[i].type || 'image/jpeg' } }));
+      await cache.put('/Folio/__share/file-' + id + '-' + i, new Response(files[i], { headers: { 'Content-Type': files[i].type || 'image/jpeg' } }));
     }
     const text = ['title', 'text', 'url'].map(k => form.get(k)).filter(v => typeof v === 'string' && v.trim()).join('\n');
-    if (text) await cache.put('/Folio/__share/text', new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+    if (text) await cache.put('/Folio/__share/text-' + id, new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
     return Response.redirect('/Folio/?share-target=1', 303);
   } catch (err) {
     return Response.redirect('/Folio/?share-target=error', 303);

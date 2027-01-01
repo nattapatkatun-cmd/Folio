@@ -66,9 +66,9 @@ test('CSS ของ Google Fonts: ออนไลน์ดึงใหม่แ�
 });
 test('activate: ลบแคชเก่า แต่เก็บแคช SDK (folio-cdn) และไฟล์ที่แชร์เข้ามา (folio-share)', async () => {
   const w = load();
-  for (const n of ['folio-v11', 'folio-v12', 'folio-v13', 'folio-v14', 'folio-v15', 'folio-v16', 'folio-v17', 'folio-v18', 'folio-v19', 'folio-v20', 'folio-v21', 'folio-v22', 'folio-v23', 'folio-v24', 'folio-v25', 'folio-v26', 'folio-v27', 'folio-cdn', 'folio-share', 'other']) w.mkCache(n);
+  for (const n of ['folio-v11', 'folio-v12', 'folio-v13', 'folio-v14', 'folio-v15', 'folio-v16', 'folio-v17', 'folio-v18', 'folio-v19', 'folio-v20', 'folio-v21', 'folio-v22', 'folio-v23', 'folio-v24', 'folio-v25', 'folio-v26', 'folio-v27', 'folio-v28', 'folio-cdn', 'folio-share', 'other']) w.mkCache(n);
   const e = { waitUntil(p) { this.p = p; } }; w.handlers.activate(e); await e.p;
-  assert.deepEqual([...w.stores.keys()].sort(), ['folio-cdn', 'folio-share', 'folio-v27']);
+  assert.deepEqual([...w.stores.keys()].sort(), ['folio-cdn', 'folio-share', 'folio-v28']);
 });
 test('หน้าแอป (navigate) ออฟไลน์ → ใช้ shell ที่แคชไว้ รวมถึง URL ที่มี query (?share-target=1)', async () => {
   const w = load();
@@ -81,4 +81,15 @@ test('SW: SHELL มี js/bill-core.js และ CACHE ถูกเปลี่�
   const s = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
   assert.ok(s.includes("'/Folio/js/bill-core.js'"));
   assert.match(s, /const CACHE = 'folio-v(1[3-9]|[2-9]\d)/);
+});
+test('Share Target: ชุดใหม่ไม่ลบชุดก่อนที่ยังอ่านไม่เสร็จ และเริ่มนับครั้งที่อ่านใหม่', async () => {
+  const w = load(); let now = 1000;
+  w.sandbox.Date = { now: () => now++ };
+  w.sandbox.Response = class { constructor(b) { this.body = b; } static redirect(u) { return { redirect: u }; } };
+  const share = files => { const e = { request: { url: 'https://x.github.io/Folio/share-target', method: 'POST', formData: async () => ({ getAll: () => files, get: () => null }) }, respondWith(p) { this.p = p; } }; w.handlers.fetch(e); return e.p; };
+  const file = n => ({ size: 1, type: 'image/png', n });
+  assert.equal((await share([file(1), file(2)])).redirect, '/Folio/?share-target=1');
+  w.stores.get('folio-share').set('/Folio/__share/tries', 'x');
+  await share([file(3)]);
+  assert.deepEqual([...w.stores.get('folio-share').values()].map(r => r.body.n), [1, 2, 3]);
 });

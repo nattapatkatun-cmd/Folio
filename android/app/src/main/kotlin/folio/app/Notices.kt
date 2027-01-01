@@ -24,6 +24,12 @@ class Notices(private val context: Context) {
         }
     }
 
+    /** Without access to all photos nothing new is ever found, and nothing else would say so. */
+    fun blind(on: Boolean) {
+        if (!on) return manager.cancel(BLIND)
+        post(BLIND, "bills" to "เจอบิลใหม่", "Folio มองไม่เห็นรูปใหม่", "แตะเพื่ออนุญาตให้เข้าถึงรูปทั้งหมด แล้วแอปจะเจอบิลเองอีกครั้ง", Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) { setOnlyAlertOnce(true) }
+    }
+
     /** One for each, so that a new one does not push out one not dealt with yet. */
     fun due(b: Bill, today: LocalDate) {
         val card = b.kind == Kind.CARD
@@ -69,6 +75,7 @@ class Notices(private val context: Context) {
         const val DCA = 2
         const val UPDATE = 3
         const val DUE = 4
+        const val BLIND = 5
     }
 }
 

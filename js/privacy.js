@@ -4,7 +4,7 @@
 
 // ═══ ซ่อนยอด: เปลี่ยนเฉพาะตัวหนังสือที่แสดง (Text/title) และจำของจริงไว้ใน pvReal — state และ Firestore ไม่เปลี่ยน ═══
 // .pv-public = ข้อมูลตลาด ไม่ต้องซ่อน · .pv-amt = ตัวเลขส่วนตัวที่ไม่มีหน่วยเงินกำกับ ซ่อนทุกตัว (ชนะ .pv-public)
-const PV_HIDE = 'folio_hide_amounts', PV_LOCK = 'folio_lock', PV_VEIL = 'folio_veil', PV_RESET = 'folio_lock_reset';
+const PV_HIDE = 'folio_hide_amounts', PV_LOCK = 'folio_lock', PV_VEIL = 'folio_veil', PV_RESET = 'folio_lock_reset', PV_SEEN = 'folio_lock_seen';
 const PV_LOCK_AFTER = 60000; // พับแอปนานกว่านี้แล้วล็อก — สั้นกว่านี้การถ่ายบิล/เลือกรูปจะโดนล็อกทุกครั้ง
 const PV_DOTS = '••••';
 const PV_NUM = '\\d[\\d,]*(?:\\.\\d+)?(?:\\s?(?:[kKMB](?![A-Za-z])|ล้าน))?';
@@ -82,7 +82,12 @@ function pvRead(el, prop) {
 }
 
 // ═══ หน้าล็อก/ม่าน: อยู่นอก <body> เพื่อปิด body ทั้งก้อน (inert) ระหว่างล็อก ═══
-let pvLocked = !!localStorage.getItem(PV_LOCK), pvCovered = false, pvAway = 0, pvAsking = false, pvTried = false, pvWaiting = [];
+// หน้าโหลดใหม่ (แตะแจ้งเตือน/แชร์รูป/อัปเดตเวอร์ชัน) ใช้กติกาเดียวกับการพับแอป: ปลดไว้ไม่เกิน PV_LOCK_AFTER ไม่ถามซ้ำ
+// PV_SEEN = เวลาล่าสุดที่หน้านี้เปิดอยู่แบบปลดล็อกแล้ว (ถ้าพับอยู่ = เวลาที่เริ่มพับ)
+const pvFresh = () => { const ms = Date.now() - Number(localStorage.getItem(PV_SEEN) || NaN); return ms >= 0 && ms < PV_LOCK_AFTER; };
+const pvMark = () => { if (!pvLocked && localStorage.getItem(PV_LOCK)) localStorage.setItem(PV_SEEN, String(pvAway || Date.now())); };
+let pvLeaving = 0, pvAskTimer = 0, pvAbort = null;
+let pvLocked = !!localStorage.getItem(PV_LOCK) && !pvFresh(), pvCovered = false, pvAway = document.visibilityState === 'hidden' ? Date.now() : 0, pvAsking = false, pvTried = false, pvWaiting = [];
 let pvScreen = null;
 function pvPaint() {
   const on = pvLocked || pvCovered;
@@ -114,6 +119,8 @@ function pvMsg(t) { const m = document.getElementById('pvMsg'); if (m) m.textCon
 function pvUnlocked() { return pvLocked ? new Promise(r => pvWaiting.push(r)) : Promise.resolve(); }
 function pvOpen() {
   pvLocked = false; pvCovered = false; pvPaint();
+  pvAway = document.visibilityState === 'hidden' ? Date.now() : 0; // หน้าสแกนนิ้วพับเราไว้: เริ่มนับใหม่หลังปลด ไม่ใช่ตั้งแต่เริ่มถาม
+  pvMark();
   pvWaiting.splice(0).forEach(r => r());
 }
 
@@ -123,7 +130,7 @@ const pvB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const pvBytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function pvVerify() {
   const { id } = JSON.parse(localStorage.getItem(PV_LOCK));
-  const c = await navigator.credentials.get({ publicKey: {
+  const c = await navigator.credentials.get({ signal: pvAbort ? pvAbort.signal : undefined, publicKey: {
     challenge: pvRandom(32), userVerification: 'required', timeout: 60000,
     allowCredentials: [{ type: 'public-key', id: pvBytes(id), transports: ['internal'] }]
   } });
@@ -132,14 +139,14 @@ async function pvVerify() {
 }
 async function pvUnlock() {
   if (pvAsking || !pvLocked) return;
-  pvAsking = true; pvMsg('');
+  pvAsking = true; pvAbort = new AbortController(); pvMsg('');
   try { await pvVerify(); pvOpen(); }
-  catch (e) { pvMsg(e && e.name === 'NotAllowedError' ? 'ยังไม่ได้ปลดล็อก แตะปุ่มเพื่อลองอีกครั้ง' : 'ปลดล็อกไม่สำเร็จ: ' + ((e && e.message) || e)); }
-  finally { pvAsking = false; }
+  catch (e) { if (!pvAbort.signal.aborted) pvMsg(e && e.name === 'NotAllowedError' ? 'ยังไม่ได้ปลดล็อก แตะปุ่มเพื่อลองอีกครั้ง' : 'ปลดล็อกไม่สำเร็จ: ' + ((e && e.message) || e)); }
+  finally { pvAsking = false; pvAbort = null; }
 }
 // ถามเองครั้งเดียวต่อการล็อกหนึ่งครั้ง (เบราว์เซอร์ให้ถามได้เฉพาะตอนหน้านี้อยู่หน้าสุด)
 function pvAutoAsk() {
-  if (!pvLocked || pvTried || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+  if (!pvLocked || pvTried || pvLeaving || document.visibilityState !== 'visible' || !document.hasFocus()) return;
   pvTried = true; pvUnlock();
 }
 async function pvLost() {
@@ -151,7 +158,7 @@ async function pvLost() {
 }
 function pvSignedOut() {
   if (!localStorage.getItem(PV_RESET)) return;
-  localStorage.removeItem(PV_RESET); localStorage.removeItem(PV_LOCK);
+  localStorage.removeItem(PV_RESET); localStorage.removeItem(PV_LOCK); localStorage.removeItem(PV_SEEN);
   pvOpen(); pvSettings();
 }
 
@@ -165,10 +172,24 @@ function pvBack() {
   pvAway = 0;
   if (localStorage.getItem(PV_LOCK) && !pvLocked && (away < 0 || away >= PV_LOCK_AFTER)) { pvLocked = true; pvTried = false; pvMsg(''); }
   if (document.hasFocus()) pvCovered = false;
-  pvPaint(); pvAutoAsk();
+  pvPaint();
+  // แตะแจ้งเตือนตอนแอปเปิดค้าง: หน้าเก่าโผล่แวบเดียวแล้วถูกแทนด้วยหน้าใหม่ — รอให้รู้ก่อน ไม่งั้นถามทั้งสองหน้า
+  clearTimeout(pvAskTimer); pvAskTimer = setTimeout(pvAutoAsk, 400);
 }
+// หน้านี้กำลังจะถูกแทน: หน้าใหม่เป็นคนถาม · ถ้าสุดท้ายไม่ได้ไปไหน ค่อยกลับมาถามเอง
+window.addEventListener('beforeunload', () => {
+  pvMark();
+  if (pvLocked) pvTried = false;
+  if (pvAbort) pvAbort.abort();
+  clearTimeout(pvLeaving); pvLeaving = setTimeout(() => { pvLeaving = 0; pvAutoAsk(); }, 10000);
+});
+window.addEventListener('pagehide', pvMark);
+// กลับมาจาก bfcache: ตัวจับเวลาถูกแช่ไว้ ต้องล้างเอง
+window.addEventListener('pageshow', e => { if (e.persisted) { clearTimeout(pvLeaving); pvLeaving = 0; pvBack(); } });
+// อีกหน้าหนึ่งของแอปเพิ่งปลดล็อก → หน้านี้ไม่ต้องถามซ้ำ
+window.addEventListener('storage', e => { if (e.key === PV_SEEN && pvLocked && pvFresh()) { if (pvAbort) pvAbort.abort(); pvOpen(); } });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { pvAway = pvAway || Date.now(); pvLeave(); } else pvBack();
+  if (document.visibilityState === 'hidden') { pvAway = pvAway || Date.now(); pvMark(); pvLeave(); } else pvBack();
 });
 window.addEventListener('blur', () => { if (matchMedia('(pointer: coarse)').matches && !document.hasFocus()) pvLeave(); });
 window.addEventListener('focus', pvBack);
@@ -187,7 +208,7 @@ async function pvLockToggle() {
   try {
     if (localStorage.getItem(PV_LOCK)) {
       await pvVerify(); // คนที่ปิดล็อกได้ต้องเป็นคนที่ปลดล็อกได้
-      localStorage.removeItem(PV_LOCK);
+      localStorage.removeItem(PV_LOCK); localStorage.removeItem(PV_SEEN);
       return pvSettings();
     }
     if (!window.PublicKeyCredential || !await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())
