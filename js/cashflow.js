@@ -168,10 +168,9 @@ function cfPaint() {
   const el = document.getElementById('ovCf');
   if (!el) return;
   const c = cfNow(), f = c.fund;
-  el.innerHTML = `<div class="ovc-h"><span>🔮 เงิน ${CF_DAYS} วันข้างหน้า</span><i>ดูรายละเอียด ›</i></div>` + (c.hasCash
-    ? `<div class="ovc-row" style="margin:8px 0 0;"><div><span>ต่ำสุด ${nwDate(c.min.date)}</span><b class="${c.min.bal < 0 ? 'cf-neg' : ''}">${nwMoney(c.min.bal)}</b></div><div><span>เงินสำรองอยู่ได้</span><b>${cfMonths(f.months)}</b></div></div>
-      <div class="ovc-n">${!c.hasIncome ? 'ยังไม่ได้ใส่เงินเดือน แตะเพื่อเพิ่ม' : c.oldest ? 'ยอดเงินฝากเก่ากว่า ' + CF_STALE_DAYS + ' วัน ควรอัปเดต' : f.months === null ? 'ยังไม่มีค่าใช้จ่ายให้คำนวณ' : f.short > 0 ? 'เป้า ' + f.target + ' เดือน ขาดอีก ' + billFmt0(f.short) : '✅ ถึงเป้า ' + f.target + ' เดือนแล้ว'}</div>`
-    : '<div class="ovc-n">ใส่ยอดเงินสดหรือออมทรัพย์ก่อน แล้วแอปจะคาดการณ์ให้ แตะเพื่อเริ่ม</div>');
+  const t = '🔮 ต่ำสุดใน ' + CF_DAYS + ' วัน', [note, tone] = c.neg ? ['อาจติดลบ ' + nwDate(c.neg.date), 'bad'] : !c.hasIncome ? ['ยังไม่ได้ใส่เงินเดือน', 'warn'] : c.oldest ? ['ยอดเก่า ควรอัปเดต', 'warn']
+    : f.months === null ? ['ยังไม่รู้ค่าใช้จ่าย'] : ['สำรองได้ ' + cfMonths(f.months) + (f.short > 0 ? ' / ' + f.target : ''), f.short > 0 ? '' : 'ok'];
+  el.innerHTML = c.hasCash ? ovCard(t, nwMoney(c.min.bal), note, tone, c.min.bal < 0) : ovCard(t, '—', 'ใส่ยอดเงินก่อน');
   if (document.getElementById('cf-modal').classList.contains('open')) cfPaintBody(c);
 }
 function cfRow(icon, name, sub, amount, open) {
@@ -229,14 +228,14 @@ function cfDrawChart(c) {
   if (cfState.chart) { cfState.chart.destroy(); cfState.chart = null; }
   document.getElementById('cfChartWrap').style.display = c.hasCash ? '' : 'none';
   if (!c.hasCash || typeof Chart === 'undefined') return;
-  const col = billCssVar('--text3', '#9E9AAA'), low = c.points.indexOf(c.min);
+  const col = billCssVar('--text3', '#9E9AAA'), blue = billCssVar('--ch-blue', '#2563EB'), red = billCssVar('--red', '#DC2626'), low = c.points.indexOf(c.min);
   cfState.chart = new Chart(document.getElementById('cfChart').getContext('2d'), {
     type: 'line',
     data: {
       labels: c.points.map(p => billRwShort(p.date)),
-      datasets: [{ label: 'ยอดเงิน', data: c.points.map(p => Math.round(p.bal)), borderColor: '#2563EB', borderWidth: 2, tension: 0,
-        pointRadius: c.points.map((p, i) => (i === low ? 4 : 0)), pointBackgroundColor: c.min.bal < 0 ? '#DC2626' : '#2563EB',
-        segment: { borderColor: s => (s.p1.parsed.y < 0 ? '#DC2626' : undefined) }, fill: { target: 'origin', above: 'rgba(37,99,235,0.10)', below: 'rgba(220,38,38,0.14)' } }]
+      datasets: [{ label: 'ยอดเงิน', data: c.points.map(p => Math.round(p.bal)), borderColor: blue, borderWidth: 2, tension: 0,
+        pointRadius: c.points.map((p, i) => (i === low ? 4 : 0)), pointBackgroundColor: c.min.bal < 0 ? red : blue,
+        segment: { borderColor: s => (s.p1.parsed.y < 0 ? red : undefined) }, fill: { target: 'origin', above: 'rgba(37,99,235,0.10)', below: 'rgba(220,38,38,0.14)' } }]
     },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },

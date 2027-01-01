@@ -726,7 +726,7 @@ test('เฟส6c: ปุ่ม "นำเข้า CSV" ในตั้งค�
 });
 
 // ───────── เฟส 6d ─────────
-const alertReset = p => p.evaluate(() => { state.transactions = []; state.budgetExpenses = []; state.subscriptions = []; localStorage.removeItem('folio_alerts_dismissed'); showPage('overview'); });
+const alertReset = p => p.evaluate(() => { state.transactions = []; state.budgetExpenses = []; state.subscriptions = []; taxState.years = [2569, 2570].map(y => ({ id: String(y), income: 1 })); localStorage.removeItem('folio_alerts_dismissed'); showPage('overview'); });
 const alertTexts = p => p.locator('#alertBar .alert-item .al-txt').allInnerTexts();
 const mkTx = (p, o) => p.evaluate(o => { state.transactions.push(Object.assign({ id: 'al' + state.transactions.length, date: todayISO(), type: 'expense', category: 'food', amount: 100, currency: 'THB', fxToThb: 1, amountThb: o.amount || 100, merchant: 'x', payMethod: 'cash' }, o)); renderAlerts(); }, o);
 test('เฟส6d: ไม่มีเรื่องให้เตือน = ไม่แสดงแถบ', async p => { await alertReset(p); assert.equal(await vis(p, '#alertBar'), false); });
@@ -1365,7 +1365,7 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
       const qa = await rect(p, '.quick-actions'); assert.ok(qa.b < height - (wide ? 0 : 70), 'ปุ่มลัดต้องเห็นโดยไม่เลื่อน b=' + qa.b);
       const over = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.ok(await over() <= 0);
       // การ์ดเงินเดือนนี้ = ตัวเลขเดียวกับหน้าบิล และแตะแล้วไปหน้าบิล
-      const m = await p.evaluate(() => { const t = billMonthTotals(todayISO().slice(0, 7)), plan = state.budgetExpenses.reduce((a, e) => a + e.amount, 0); return [t.surplus, t.income, t.consumption].map(v => billFmt0(v)).concat(Math.round(t.consumption / plan * 100) + '%'); });
+      const m = await p.evaluate(() => { const t = billMonthTotals(todayISO().slice(0, 7)), plan = state.budgetExpenses.reduce((a, e) => a + e.amount, 0); return [billFmt0(t.surplus)].concat(Math.round(t.consumption / plan * 100) + '%'); });
       const txt = await p.innerText('#ovCash'); m.forEach(v => assert.ok(txt.includes(v), 'การ์ดต้องมี ' + v + ' — ' + txt));
       // DCA ถึงรอบ: เรื่องเดียวรวมทุกแผน แตะแล้วเลื่อนไปที่แผน และไม่ซ้ำในกล่องแจ้งเตือนอื่น
       const dca = p.locator('#alertBar .alert-item[data-key^="dca:"]'); assert.equal(await dca.count(), 1);
@@ -1403,8 +1403,8 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     const writes = () => p.evaluate(() => window.__fs.log.filter(l => l.path.includes('networth_months')).length);
     try {
       await p.evaluate(() => { nwSaveMonth(); }); assert.equal(await month(), undefined, 'ยังไม่กรอกอะไร = ไม่เก็บจุดกราฟ');
-      assert.match(await text('#ovNw'), /฿9,000[\s\S]*฿10,000[\s\S]*฿1,000[\s\S]*ยังไม่รวมเงินฝาก/);
-      const a = await rect(p, '#ovCash'), n = await rect(p, '#ovNw'); assert.ok(n.y >= a.b && Math.abs(n.x - a.x) < 2);
+      assert.match(await text('#ovNw'), /฿9,000[\s\S]*แตะเพื่อใส่เงินฝาก/);
+      const a = await rect(p, '#ovCash'), n = await rect(p, '#ovNw'); assert.ok(Math.abs(n.y - a.y) < 2 && n.x >= a.r && Math.abs(n.w - a.w) < 2, 'การ์ดสรุปเรียง 2 คอลัมน์'); assert.equal(await vis(p, '#heroNw'), false, 'ยังไม่ได้กรอก ห้ามโชว์ในการ์ดใหญ่');
       await p.click('#ovNw'); assert.match(await text('#nwBody'), /ผ่อนคงเหลือ[\s\S]*1 งวด/);
       // เพิ่มออมทรัพย์ → ทองราคาประมาณ → ยอดบัตรที่กรอกเอง
       await p.click('text=+ เพิ่มสินทรัพย์'); await p.click('#nw-item-modal .btn-primary'); assert.equal(await p.locator('#nw-item-modal.open').count(), 1, 'ไม่ใส่ยอดต้องบันทึกไม่ได้');
@@ -1448,8 +1448,8 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     const text = q => p.innerText(q), docs = k => p.evaluate(k => Object.entries(window.__fs.docs).filter(([x]) => x.includes(k)).map(([, v]) => v), k);
     const save = () => p.click('#cf-item-modal .btn-primary'), opened = q => p.locator(q + '.open').count();
     try {
-      assert.match(await text('#ovCf'), /ใส่ยอดเงินสดหรือออมทรัพย์ก่อน/); assert.ok(!/ติดลบ/.test(await text('#alertBar')), 'ข้อมูลยังไม่ครบ ห้ามเตือนติดลบ');
-      const a = await rect(p, '#ovNw'), n = await rect(p, '#ovCf'); assert.ok(n.y >= a.b && Math.abs(n.x - a.x) < 2);
+      assert.match(await text('#ovCf'), /ใส่ยอดเงินก่อน/); assert.ok(!/ติดลบ/.test(await text('#alertBar')), 'ข้อมูลยังไม่ครบ ห้ามเตือนติดลบ');
+      const a = await rect(p, '#ovCash'), n = await rect(p, '#ovCf'); assert.ok(n.y >= a.b && Math.abs(n.x - a.x) < 2);
       // ใส่ยอดเงินจากหน้านี้ได้ ฟอร์มต้องอยู่บนสุด
       await p.click('#ovCf'); await p.click('text=+ ใส่ยอดเงิน'); await p.fill('#nw-value', '40000'); await p.click('#nw-item-modal .btn-primary');
       assert.match(await text('#cf-top'), /เริ่มจาก ฿40,000[\s\S]*ยังไม่มีรายรับ/);
@@ -1522,6 +1522,58 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     } catch (e) { failed++; console.log('FAIL AI/ตั้งค่า ' + width, (e.stack || e.message).split('\n').slice(0, 12).join(' ')); }
     errors.push(...s.errors); await s.b.close();
   }));
+  // ───────── ปุ่มย้อนกลับปิดทีละชั้น · เตือนภาษี · การ์ด 2×2 · ธีม ─────────
+  await Promise.all([[360, 800], [390, 844], [680, 760]].map(async ([width, height]) => {
+    const s = await lib.open({ width, height }, '', { fake: {} }), p = s.p, wait = () => p.waitForTimeout(120);
+    const layers = () => p.evaluate(() => layerOpen.map(e => e.id).join()), depth = () => p.evaluate(() => [layerDepth, (history.state && history.state.layer) || 0, layerBusy].join()), back = async () => { await p.goBack(); await wait(); };
+    try {
+      await p.goto(p.url() + '?start'); await p.waitForTimeout(700); // มีหน้าก่อนหน้าให้เห็นว่า Back ออกจากแอปเมื่อไหร่
+      const url = p.url();
+      // ซ้อน 2 ชั้น: Back ปิดชั้นบนสุดก่อน
+      await p.evaluate(() => showPage('overview')); await p.click('#ovNw'); await wait(); await p.click('#nwBody .bill-chip'); await wait(); assert.equal(await layers(), 'nw-modal,nw-item-modal'); assert.equal(await depth(), '2,2,false');
+      await back(); assert.equal(await layers(), 'nw-modal'); await back(); assert.equal(await layers(), ''); assert.equal(await depth(), '0,0,false'); assert.equal(p.url(), url);
+      // ปิดเองด้วย ✕ พื้นหลัง และ Esc: ประวัติไม่ค้าง
+      await p.click('#ovTax'); await wait(); await p.click('#tax-modal .nw-x'); await wait(); assert.equal(await depth(), '0,0,false');
+      await p.click('#aiTopBtn'); await wait(); assert.equal(await depth(), '1,1,false'); await p.mouse.click(5, 5); await wait(); assert.equal(await depth(), '0,0,false');
+      await p.click('#aiTopBtn'); await wait(); await back(); assert.equal(await vis(p, '#aihCard'), false); assert.equal(await p.locator('#aihBackdrop.open').count(), 0);
+      await p.evaluate(() => { openModal('nw-modal'); openModal('cf-modal'); }); await wait(); assert.equal(await depth(), '2,2,false'); await p.keyboard.press('Escape'); await wait(); assert.equal(await depth(), '0,0,false');
+      // สลับแผงในจังหวะเดียว และปิดแล้วเปิดทันที
+      await p.evaluate(() => openModal('nw-modal')); await wait(); await p.evaluate(() => { closeModal('nw-modal'); openModal('cf-modal'); }); await wait(); assert.equal(await depth(), '1,1,false');
+      await p.evaluate(async () => { closeModal('cf-modal'); await 0; await 0; openModal('tax-modal'); }); await wait(); assert.equal(await layers(), 'tax-modal'); assert.equal(await depth(), '1,1,false'); await back(); assert.equal(await layers(), '');
+      // ฟอร์มบิล: Back = ยกเลิก
+      await p.evaluate(() => billOpenManual()); await wait(); await back(); assert.deepEqual(await p.evaluate(() => [layerOpen.length, billState.drafts.length]), [0, 0]);
+      // ลิงก์จากแอป Android ตอนแผงเปิดอยู่: เปิดแผงใหม่ได้ ของเดิมไม่ถูกปิด และ #go ไม่กลับมา
+      await p.evaluate(() => openModal('nw-modal')); await wait(); await p.evaluate(() => { location.hash = '#go=bill-add'; }); await p.waitForTimeout(300);
+      assert.equal(await layers(), 'nw-modal,billAddModal'); assert.equal(await p.evaluate(() => location.hash), ''); await back(); assert.equal(await layers(), 'nw-modal'); await back(); assert.equal(await layers(), ''); assert.equal(await p.evaluate(() => document.getElementById('page-bills').classList.contains('active')), true);
+      // โหลดหน้าใหม่ตอนแผงเปิด แล้วไม่ต้องกด Back เกิน
+      await p.goto('about:blank'); await p.goto(url); await p.waitForTimeout(700); await p.evaluate(() => openModal('nw-modal')); await wait(); await p.reload(); await p.waitForTimeout(700); assert.equal(await depth(), '0,0,false'); await p.goBack(); assert.equal(p.url(), 'about:blank', 'ไม่มีแผงเปิด Back ครั้งเดียวต้องออก'); await p.goto(url); await p.waitForTimeout(700);
+
+      // เตือนภาษี
+      const al = () => p.evaluate(() => { renderAlerts(); return billAlerts().filter(a => a.key.startsWith('tax:')).map(a => a.text).join('|'); }), day = d => p.evaluate(d => { window.todayISO = () => d; }, d);
+      const inc = (y, income) => p.evaluate(([y, income]) => FB.replace('tax_years', String(y), { year: y, income, withheld: null, sso: 0, pvd: 0, gpf: 0, spouse: false, child: 0, child2: 0, parent: 0, disabled: 0 }), [y, income]);
+      await day('2027-01-05'); assert.match(await al(), /ยังไม่ได้ใส่รายได้ปี 2569/); await p.evaluate(() => showPage('overview')); await p.click('#alertBar [data-key^="tax:"] .al-txt'); await wait(); assert.match(await p.innerText('#tax-years .active'), /2569/); await back(); assert.equal(await layers(), '');
+      await inc(2569, 1000000); await wait(); assert.equal(await al(), ''); await p.evaluate(() => FB.replace('trades', 'r1', { type: 'BUY', asset: 'KRMF', totalThb: 5000, dateISO: '2026-05-01' })); await wait(); assert.match(await al(), /ปี 2569 มี 1 เรื่องรอตรวจ/);
+      await day('2027-04-08'); assert.notEqual(await al(), ''); await day('2027-04-09'); assert.equal(await al(), ''); await day('2027-11-01'); assert.equal(await al(), '', 'ยังไม่กรอกรายได้ปีนี้ = เงียบ');
+      await inc(2570, 1000000); await wait(); const t = await al(); assert.match(t, /RMF \/ Thai ESG เต็มสิทธิก่อนสิ้นปี ลดภาษีได้อีกประมาณ ฿/);
+      // 1,000,000 − 100,000 − 60,000 = 840,000 → 83,000 · หักเพิ่ม 300,000 + 100,000 = 440,000 → 21,500
+      assert.ok(t.includes('฿61,500'), t); await day('2027-10-31'); assert.equal(await al(), ''); await day('2027-11-01'); await inc(2570, 200000); await wait(); assert.equal(await al(), '', 'ไม่ต้องเสียภาษีอยู่แล้ว = เงียบ'); await inc(2570, 1000000);
+
+      // การ์ด 2×2: ตัวเลขใหญ่สุดต้องไม่ล้น และซ่อนยอดได้
+      await p.evaluate(async () => { await FB.add('networth_items', { kind: 'savings', name: 'ก', value: 98765432, asOf: '2027-11-01' }); await FB.add('cashflow_items', { type: 'in', name: 'เงินเดือน', amount: 90000, date: '2027-11-25', repeat: 'monthly' }); showPage('overview'); scrollTo(0, 0); }); await wait();
+      assert.match(await p.innerText('#heroNw'), /ความมั่งคั่งสุทธิ ฿98,765,432/); assert.match(await p.innerText('#ovCf'), /฿98,765,432/);
+      const q = await rect(p, '.ov-quad'); assert.ok(q.h < 200, 'สูง ' + q.h); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.ov-quad .ovc-big, .ov-quad .ovc-h')].filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent)), []);
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/ov-' + width + '.png' });
+      // ธีม: ตามระบบ → บังคับมืด/สว่าง → กลับตามระบบ
+      const bg = async () => (await wait(), p.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).color].join())); await p.emulateMedia({ colorScheme: 'light' }); const light = await bg(); await p.emulateMedia({ colorScheme: 'dark' }); const dark = await bg(); assert.ok(light.startsWith('light') && dark.startsWith('dark') && light !== dark);
+      await p.evaluate(() => showPage('settings')); await p.click('#thPick [data-v=light]'); assert.equal(await bg(), light); await p.emulateMedia({ colorScheme: 'light' }); await p.click('#thPick [data-v=dark]'); assert.equal(await bg(), dark); assert.equal(await p.getAttribute('#thPick [data-v=dark]', 'aria-pressed'), 'true');
+      assert.ok((await rect(p, '#thCard')).y < (await rect(p, '#pvCard')).y); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/dset-' + width + '.png' });
+      await p.evaluate(() => { pvToggle(); showPage('overview'); scrollTo(0, 0); }); await wait(); for (const e of ['.hero-card', '.ov-quad', '#alertBar']) assert.ok(!/฿\s?\d/.test(await p.innerText(e)), 'ยอดหลุดใน ' + e); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + '/dov-' + width + '.png' });
+      await p.evaluate(() => pvToggle()); await p.evaluate(() => { pvCovered = true; pvPaint(); }); assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('pvScreen')).backgroundColor), 'rgb(22, 17, 19)'); await p.evaluate(() => { pvCovered = false; pvPaint(); });
+      await p.evaluate(() => thSet('auto')); assert.equal(await bg(), light); assert.equal(await p.evaluate(() => localStorage.getItem('folio_theme')), null);
+      assert.deepEqual(s.errors, []); passed++; console.log('PASS ย้อนกลับ เตือนภาษี การ์ด 2×2 ธีม ' + width + 'px');
+    } catch (e) { failed++; console.log('FAIL ย้อนกลับ/ธีม ' + width, (e.stack || e.message).split('\n').slice(0, 14).join(' ')); }
+    errors.push(...s.errors); await s.b.close();
+  }));
   // ───────── แอปเฟส 8: ลดหย่อนภาษี (window.FB ของจริง + Firebase จำลอง) ─────────
   await Promise.all([[360, 800], [680, 760]].map(async ([width, height]) => {
     const base = 'users/nattapat/', now = new Date(), ad = now.getFullYear() - (now.getMonth() < 3 || (now.getMonth() === 3 && now.getDate() <= 8) ? 1 : 0), day = ad + '-03-05', Y = ad + 543;
@@ -1536,7 +1588,7 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     const fits = q => p.evaluate(q => { const e = document.querySelector(q + ' .modal'); return e.scrollWidth <= e.clientWidth && document.documentElement.scrollWidth <= innerWidth; }, q);
     const small = q => p.evaluate(q => [...document.querySelectorAll(q + ' button, ' + q + ' summary')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.textContent), q);
     try {
-      assert.match(await text('#ovTax'), new RegExp('ปี ' + Y + '[\\s\\S]*มี 4 เรื่อง[\\s\\S]*ใส่รายได้')); assert.deepEqual(await docs('tax_items'), {}, 'ห้ามนับเองก่อนยืนยัน');
+      assert.match(await text('#ovTax'), new RegExp('ปี ' + Y + '[\\s\\S]*รอตรวจ 4 เรื่อง')); assert.deepEqual(await docs('tax_items'), {}, 'ห้ามนับเองก่อนยืนยัน');
       await p.click('#ovTax'); await p.click('text=+ ใส่รายได้'); await p.click('#tax-year-modal .btn-primary'); assert.equal(await opened('#tax-year-modal'), 1, 'ไม่ใส่รายได้ต้องบันทึกไม่ได้');
       await p.fill('#tax-income', '1000000'); await p.fill('#tax-withheld', '90000'); await p.fill('#tax-sso', '10500'); await p.fill('#tax-pvd', '50000'); await p.fill('#tax-parent', '3'); await p.click('#tax-year-modal .btn-primary'); assert.equal(await opened('#tax-year-modal'), 1);
       await p.fill('#tax-parent', '1'); assert.ok(await fits('#tax-year-modal')); await p.click('#tax-year-modal .btn-primary'); assert.equal(await opened('#tax-year-modal'), 0);

@@ -96,7 +96,7 @@ function mdLiteToHtml(text) {
     var t = line.trim();
     if (!t) { html += '<div style="height:6px;"></div>'; return; }
     var hm = t.match(/^#{1,4}\s+(.*)$/);
-    if (hm) { html += '<div style="font-size:11px;font-weight:600;color:var(--accent);margin:12px 0 4px;">' + inline(hm[1]) + '</div>'; return; }
+    if (hm) { html += '<div style="font-size:11px;font-weight:600;color:var(--accent-ink);margin:12px 0 4px;">' + inline(hm[1]) + '</div>'; return; }
     var bm = t.match(/^[-•*]\s+(.*)$/);
     if (bm) { html += '<div style="padding-left:14px;position:relative;"><span style="position:absolute;left:2px;">•</span>' + inline(bm[1]) + '</div>'; return; }
     html += '<div>' + inline(t) + '</div>';
@@ -559,7 +559,7 @@ async function p17RunAnalysis() {
       var bulletLines = execBody.split('\n').map(function(l){ return l.trim().replace(/^[-•*]\s*/,''); }).filter(Boolean);
       if (bulletLines.length) {
         execSummaryHtml = '<div style="background:var(--accent-light);border-left:3px solid var(--accent);border-radius:8px;padding:12px 14px;margin-bottom:14px;">' +
-          '<div style="font-size:10.5px;font-weight:700;color:var(--accent);letter-spacing:0.5px;margin-bottom:8px;">📌 สรุปสำหรับผู้บริหาร</div>' +
+          '<div style="font-size:10.5px;font-weight:700;color:var(--accent-ink);letter-spacing:0.5px;margin-bottom:8px;">📌 สรุปสำหรับผู้บริหาร</div>' +
           bulletLines.map(function(l){ return '<div style="font-size:12.5px;color:var(--text);line-height:1.7;padding-left:14px;position:relative;"><span style="position:absolute;left:0;">•</span>' + esc(l) + '</div>'; }).join('') +
           '</div>';
       }
@@ -569,7 +569,7 @@ async function p17RunAnalysis() {
     var html = esc(bodyText).replace(/\n/g, '<br>');
     // Section headers - make them stand out
     headers.forEach(function(h) {
-      html = html.split(h).join('<div style="font-size:11px;font-weight:600;color:var(--accent);margin:14px 0 6px;letter-spacing:0.3px;">' + h + '</div>');
+      html = html.split(h).join('<div style="font-size:11px;font-weight:600;color:var(--accent-ink);margin:14px 0 6px;letter-spacing:0.3px;">' + h + '</div>');
     });
     // Buy/hold/sell tags
     html = html.split('[ซื้อ]').join('<span style="background:var(--green-bg);color:var(--green);border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;margin-right:4px;">ซื้อ</span>');
@@ -951,7 +951,7 @@ var prompt = promptLines.join('\n');
       if (hasNewMoneyData) {
         if (parsed.top_actions && parsed.top_actions.length) {
           html += '<div style="background:var(--accent-light);border:0.5px solid var(--border2);border-radius:10px;padding:14px;margin-bottom:12px;">';
-          html += '<div style="font-size:10px;font-weight:700;color:var(--accent);letter-spacing:0.8px;margin-bottom:12px;">🔥 สิ่งที่ควรทำ 3 อันดับแรก — เดือนนี้</div>';
+          html += '<div style="font-size:10px;font-weight:700;color:var(--accent-ink);letter-spacing:0.8px;margin-bottom:12px;">🔥 สิ่งที่ควรทำ 3 อันดับแรก — เดือนนี้</div>';
           parsed.top_actions.slice(0,3).forEach(function(a) {
             var colors = ['var(--red)','var(--accent)','var(--amber)'];
             var c = colors[a.rank-1] || 'var(--text2)';
@@ -989,7 +989,7 @@ var prompt = promptLines.join('\n');
             var pct = grandTotal > 0 ? Math.round((Number(a.amount)||0)/grandTotal*100) : 0;
             html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:0.5px solid var(--border);">';
             html += '<span style="font-size:12px;color:var(--text);">'+esc(a.asset)+' '+srcBadge('sheet')+'<span style="font-size:10px;color:var(--text3);margin-left:6px;">'+esc(a.reason)+'</span></span>';
-            html += '<span style="font-size:13px;font-weight:600;color:var(--accent);">฿'+Number(a.amount||0).toLocaleString()+'<span style="font-size:10px;font-weight:400;color:var(--text3);margin-left:4px;">'+pct+'%</span></span>';
+            html += '<span style="font-size:13px;font-weight:600;color:var(--accent-ink);">฿'+Number(a.amount||0).toLocaleString()+'<span style="font-size:10px;font-weight:400;color:var(--text3);margin-left:4px;">'+pct+'%</span></span>';
             html += '</div>';
           });
           html += '</div>';
@@ -1196,7 +1196,7 @@ async function p17ReviewRun() {
       if (parsed.market_note) {
         html += '<div style="font-size:11px;color:var(--text2);background:var(--bg);border-radius:8px;padding:8px 10px;margin-bottom:12px;">📰 '+esc(parsed.market_note)+'</div>';
       }
-      html += '<div style="font-size:10px;font-weight:700;color:var(--accent);letter-spacing:0.8px;margin-bottom:10px;">🔍 ACTION จากข่าว — เรียงตามผลกระทบ</div>';
+      html += '<div style="font-size:10px;font-weight:700;color:var(--accent-ink);letter-spacing:0.8px;margin-bottom:10px;">🔍 ACTION จากข่าว — เรียงตามผลกระทบ</div>';
       actions.slice(0,6).forEach(function(a) {
         var isAdd = String(a.stance).toUpperCase() === 'ADD';
         var c = isAdd ? 'var(--accent)' : 'var(--text3)';
@@ -1848,7 +1848,7 @@ function renderApiStatus() {
     { name: 'Portfolio Sheet', icon: '📊', has: !!(window._PORTFOLIO_SHEET_URL || localStorage.getItem('folio_PORTFOLIO_SHEET_URL')), keys: 1 },
   ];
   el.innerHTML = checks.map(c => `
-    <div style="text-align:center;padding:10px 6px;background:${c.has?'var(--green-bg)':'var(--bg)'};border-radius:8px;border:0.5px solid ${c.has?'#BBF7D0':'var(--border)'};">
+    <div style="text-align:center;padding:10px 6px;background:${c.has?'var(--green-bg)':'var(--bg)'};border-radius:8px;border:0.5px solid ${c.has?'var(--border2)':'var(--border)'};">
       <div style="font-size:16px;">${c.icon}</div>
       <div style="font-size:10px;font-weight:500;color:${c.has?'var(--green)':'var(--text3)'};margin-top:3px;">${c.name}</div>
       <div style="font-size:9px;color:${c.has?'var(--green)':'var(--text3)'};">${c.has ? (c.keys > 1 ? `✓ ${c.keys} keys` : '✓ พร้อม') : 'ยังไม่ได้ใส่'}</div>
@@ -2353,8 +2353,8 @@ const P10_LABELS = {
 };
 const P10_COLORS = {
   set:'var(--blue)', us:'var(--orange)', crypto:'var(--green)', tech:'var(--purple)',
-  fund_thai:'#B45309', fund_us:'#0369A1', fund_global:'#7E22CE',
-  fund_china:'#DC2626', fund_asia:'#0891B2', fund_bond:'#475569', fund_mixed:'#9333EA'
+  fund_thai:'var(--amber)', fund_us:'var(--c-sky)', fund_global:'var(--c-violet)',
+  fund_china:'var(--c-crimson)', fund_asia:'var(--c-cyan)', fund_bond:'var(--c-slate)', fund_mixed:'var(--c-orchid)'
 };
 // Map fundRegion → P10 key
 const FUND_REGION_KEY = { thai:'fund_thai', us:'fund_us', global:'fund_global', china:'fund_china', asia:'fund_asia', bond:'fund_bond', mixed:'fund_mixed' };
@@ -2459,14 +2459,14 @@ function initPhase10() {
     const rows = document.getElementById('p10Rows');
     rows.innerHTML = window._p10Data.activeTypes.map(t => {
       const act=actual[t]||0, tgt=targets[t]||0, dev=act-tgt;
-      const devColor=Math.abs(dev)<3?'var(--green)':dev>0?'var(--orange)':'var(--accent)';
+      const devColor=Math.abs(dev)<3?'var(--green)':dev>0?'var(--orange)':'var(--accent-ink)';
       const devLabel=Math.abs(dev)<3?'✓ ดี':dev>0?'▲ เกิน '+dev.toFixed(1)+'%':'▼ ขาด '+Math.abs(dev).toFixed(1)+'%';
       return '<div style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;"><span style="font-weight:500;">'+P10_LABELS[t]+'</span><div style="display:flex;gap:10px;font-size:11px;"><span style="color:var(--text3);">จริง <strong style="color:var(--text);">'+act.toFixed(1)+'%</strong></span><span style="color:var(--text3);">เป้า <strong style="color:'+P10_COLORS[t]+';">'+tgt+'%</strong></span><span style="font-weight:500;color:'+devColor+';">'+devLabel+'</span></div></div><div style="position:relative;height:8px;background:var(--bg2);border-radius:99px;overflow:hidden;"><div style="position:absolute;left:0;top:0;height:100%;width:'+Math.min(100,act).toFixed(1)+'%;background:'+P10_COLORS[t]+';border-radius:99px;opacity:0.6;"></div>'+(tgt>0?'<div style="position:absolute;top:-2px;height:12px;width:2px;background:'+P10_COLORS[t]+';left:'+Math.min(100,tgt).toFixed(1)+'%;"></div>':'')+'</div></div>';
     }).join('');
     const alertEl = document.getElementById('p10Alert');
     const maxDev = window._p10Data.activeTypes.reduce((mx,t)=>Math.max(mx,Math.abs((actual[t]||0)-(targets[t]||0))),0);
-    if (alertEl) { if (maxDev<3) { alertEl.style.background='var(--green-bg)'; alertEl.style.borderColor='#86EFAC'; alertEl.style.color='var(--green)'; alertEl.innerHTML='✅ สัดส่วนกองทุนสมดุลดีแล้ว'; }
-    else { const worst=window._p10Data.activeTypes.reduce((mx,t)=>Math.abs((actual[t]||0)-(targets[t]||0))>Math.abs((actual[mx]||0)-(targets[mx]||0))?t:mx,window._p10Data.activeTypes[0]); const dev=(actual[worst]||0)-(targets[worst]||0); alertEl.style.background='var(--amber-bg)'; alertEl.style.borderColor='#FCD34D'; alertEl.style.color='var(--amber)'; alertEl.innerHTML='⚡ <strong>'+P10_LABELS[worst]+'</strong>'+(dev>0?' มากเกินไป '+dev.toFixed(1)+'%':' ขาดอยู่ '+Math.abs(dev).toFixed(1)+'%')+' ในพอร์ตกองทุน'; } }
+    if (alertEl) { if (maxDev<3) { alertEl.style.background='var(--green-bg)'; alertEl.style.borderColor='var(--border2)'; alertEl.style.color='var(--green)'; alertEl.innerHTML='✅ สัดส่วนกองทุนสมดุลดีแล้ว'; }
+    else { const worst=window._p10Data.activeTypes.reduce((mx,t)=>Math.abs((actual[t]||0)-(targets[t]||0))>Math.abs((actual[mx]||0)-(targets[mx]||0))?t:mx,window._p10Data.activeTypes[0]); const dev=(actual[worst]||0)-(targets[worst]||0); alertEl.style.background='var(--amber-bg)'; alertEl.style.borderColor='var(--border2)'; alertEl.style.color='var(--amber)'; alertEl.innerHTML='⚡ <strong>'+P10_LABELS[worst]+'</strong>'+(dev>0?' มากเกินไป '+dev.toFixed(1)+'%':' ขาดอยู่ '+Math.abs(dev).toFixed(1)+'%')+' ในพอร์ตกองทุน'; } }
     document.getElementById('p10ActionPlan').style.display='none';
     return;
   }
@@ -2493,7 +2493,7 @@ function initPhase10() {
     const act = actual[t]||0;
     const tgt = targets[t]||0;
     const dev = act - tgt;
-    const devColor = Math.abs(dev)<2?'var(--green)':dev>0?'var(--orange)':'var(--accent)';
+    const devColor = Math.abs(dev)<2?'var(--green)':dev>0?'var(--orange)':'var(--accent-ink)';
     const devLabel = Math.abs(dev)<2?'✓ ดี': dev>0?`▲ เกิน ${dev.toFixed(1)}%`:`▼ ขาด ${Math.abs(dev).toFixed(1)}%`;
     const barWidth = Math.min(100, act).toFixed(1);
     const tgtBarPos = Math.min(100, tgt).toFixed(1);
@@ -2519,12 +2519,12 @@ function initPhase10() {
   const maxDev = activeTypes.reduce((mx,t) => Math.max(mx, Math.abs((actual[t]||0)-(targets[t]||0))),0);
   if (alertEl) {
     if (maxDev < 2) {
-      alertEl.style.background='var(--green-bg)'; alertEl.style.borderColor='#86EFAC'; alertEl.style.color='var(--green)';
+      alertEl.style.background='var(--green-bg)'; alertEl.style.borderColor='var(--border2)'; alertEl.style.color='var(--green)';
       alertEl.innerHTML='✅ พอร์ตสมดุลดีแล้ว -- น้ำหนักทุก asset อยู่ในช่วงเป้าหมาย';
     } else {
       const worst = activeTypes.reduce((mx,t) => Math.abs((actual[t]||0)-(targets[t]||0)) > Math.abs((actual[mx]||0)-(targets[mx]||0)) ? t : mx, activeTypes[0]);
       const dev = (actual[worst]||0)-(targets[worst]||0);
-      alertEl.style.background='var(--amber-bg)'; alertEl.style.borderColor='#FCD34D'; alertEl.style.color='var(--amber)';
+      alertEl.style.background='var(--amber-bg)'; alertEl.style.borderColor='var(--border2)'; alertEl.style.color='var(--amber)';
       alertEl.innerHTML=`⚡ <strong>${P10_LABELS[worst]}</strong>${dev>0?' มากเกินไป '+dev.toFixed(1)+'%':' ขาดอยู่ '+Math.abs(dev).toFixed(1)+'%'} -- ควรปรับ Rebalance`;
     }
   }
@@ -2640,7 +2640,7 @@ ${lockedNames.length ? '\nLOCKED (SSF/RMF/Thai ESG ห้ามแนะนำ�
             '<span style="background:' + (actBg[act]||'var(--bg2)') + ';color:' + (actColor[act]||'var(--text2)') + ';border-radius:4px;padding:2px 8px;font-size:10px;font-weight:600;min-width:32px;text-align:center;flex-shrink:0;">' + esc(act) + '</span>' +
             '<div style="flex:1;">' +
               '<div style="font-size:12px;font-weight:500;color:var(--text);">' + esc(a.asset||'') +
-                (a.amountThb ? ' <strong style="color:var(--accent);">฿' + Number(a.amountThb).toLocaleString() + '</strong>' : '') + ' ' + srcBadge(a.source) + '</div>' +
+                (a.amountThb ? ' <strong style="color:var(--accent-ink);">฿' + Number(a.amountThb).toLocaleString() + '</strong>' : '') + ' ' + srcBadge(a.source) + '</div>' +
               (a.reason ? '<div style="font-size:11px;color:var(--text2);margin-top:1px;">' + esc(a.reason) + '</div>' : '') +
             '</div></div>';
         });
@@ -2730,9 +2730,9 @@ function initPhase11() {
   if (!ordered.length) { wrap.style.display = 'none'; return; }
 
   const colors = {
-    danger: { bg:'var(--red-bg)', border:'#FECACA' },
-    warn:   { bg:'var(--amber-bg)', border:'#FCD34D' },
-    info:   { bg:'var(--blue-bg)', border:'#BFDBFE' }
+    danger: { bg:'var(--red-bg)', border:'var(--border2)' },
+    warn:   { bg:'var(--amber-bg)', border:'var(--border2)' },
+    info:   { bg:'var(--blue-bg)', border:'var(--border2)' }
   };
 
   list.innerHTML = ordered.map(a => {
@@ -3006,7 +3006,7 @@ function p14TrackDrawdown() {
     if (list) {
       const ddAlert = document.createElement('div');
       ddAlert.id = 'p14DrawdownAlert';
-      ddAlert.style.cssText = 'display:flex;align-items:center;gap:10px;background:var(--red-bg);border:0.5px solid #FECACA;border-radius:9px;padding:10px 14px;font-size:12px;color:var(--text);';
+      ddAlert.style.cssText = 'display:flex;align-items:center;gap:10px;background:var(--red-bg);border:0.5px solid var(--border2);border-radius:9px;padding:10px 14px;font-size:12px;color:var(--text);';
       ddAlert.innerHTML = `<span style="font-size:15px;flex-shrink:0;">⚠️</span><span style="flex:1;line-height:1.5;">Max Drawdown <strong>${drawdown.toFixed(1)}%</strong> จากจุดสูงสุด ฿${Math.round(peak).toLocaleString()} -- พิจารณา Hedge หรือลด Exposure</span>`;
       list.prepend(ddAlert);
       wrap.style.display = 'block';
@@ -3364,7 +3364,7 @@ function bmDrawChart(returns) {
         }},
         scales: {
           x: { ticks: { font: { size: 9 }, maxTicksLimit: 6, color: '#9CA3AF' }, grid: { display: false } },
-          y: { ticks: { font: { size: 9 }, color: '#9CA3AF', callback: v => (v>=0?'+':'')+v.toFixed(0)+'%' }, grid: { color: '#F3F4F6' } }
+          y: { ticks: { font: { size: 9 }, color: '#9CA3AF', callback: v => (v>=0?'+':'')+v.toFixed(0)+'%' }, grid: { color: 'rgba(128,128,128,0.12)' } }
         }
       }
     });

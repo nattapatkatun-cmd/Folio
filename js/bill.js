@@ -104,6 +104,8 @@ function billAlerts() {
   } catch (e) {}
   // 5) เงินจะติดลบใน 90 วัน (js/cashflow.js)
   try { const a = cfAlert(); if (a) out.push(a); } catch (e) {}
+  // 6) ช่วงยื่นภาษีและช่วงซื้อกองลดหย่อนก่อนสิ้นปี (js/tax.js)
+  try { const a = taxAlert(); if (a) out.push(a); } catch (e) {}
   const hid = billAlertsDismissed();
   return out.filter(a => hid[a.key] !== today).sort((a, b) => (a.level === b.level ? 0 : a.level === 'danger' ? -1 : 1) || a.sort - b.sort);
 }
@@ -120,7 +122,12 @@ function billAlertGo(page, tab) {
   if (page === 'bills') { billState.tab = tab; try { localStorage.setItem('folio_bill_tab', tab); } catch (e) {} }
   showPage(page);
   if (tab === 'cashflow') cfOpen();
+  if (tab === 'tax') { taxState.year = 0; taxOpen(); } // 0 = ปีที่เตือน: ต้นปีคือปีก่อน ปลายปีคือปีนี้
   if (tab === 'dca') document.getElementById('dcaPlanCard').scrollIntoView({ block: 'center' });
+}
+// การ์ดสรุปบนหน้าภาพรวม · tone: '' | ok | warn | bad · ตัวเลขยาว (หลักสิบล้าน) ย่อตัวอักษรให้พอดีการ์ดบนจอ 360px
+function ovCard(title, big, note, tone, neg) {
+  return `<span class="ovc-h">${title}</span><div class="ovc-big ${neg ? 'neg' : ''} ${big.length > 11 ? 'long' : ''}">${big}</div><span class="ovc-s ${tone || ''}">${note}</span>`;
 }
 // การ์ดกระแสเงินสดเดือนนี้บนหน้าภาพรวม — ตัวเลขชุดเดียวกับหัวหน้าบิลและแท็บงบ
 function renderOvCash() {
@@ -131,11 +138,7 @@ function renderOvCash() {
   const t = billMonthTotals(todayISO().slice(0, 7));
   const plan = (state.budgetExpenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
   const pct = plan > 0 ? Math.round(t.consumption / plan * 100) : null;
-  const col = pct === null || pct < ALERT_BUDGET_PCT ? 'var(--accent)' : pct <= 100 ? 'var(--amber)' : 'var(--red)';
-  el.innerHTML = `<div class="ovc-h"><span>🧾 เงินเหลือเดือนนี้</span><i>ดูบิล ›</i></div>
-    <div class="ovc-big ${t.surplus < 0 ? 'neg' : ''}">${t.surplus < 0 ? '−' : ''}${billFmt0(Math.abs(t.surplus))}</div>
-    <div class="ovc-row"><div><span>รายรับ</span><b>${billFmt0(t.income)}</b></div><div><span>รายจ่าย</span><b>${billFmt0(t.consumption)}</b></div></div>
-    ${pct === null ? '<div class="ovc-n">ยังไม่ได้ตั้งงบเดือนนี้</div>' : `<div class="bar-track"><div class="bar-fill" style="width:${Math.max(0, Math.min(100, pct))}%;background:${col};"></div></div><div class="ovc-n">ใช้ไป ${pct}% ของงบ ${billFmt0(plan)}</div>`}`;
+  el.innerHTML = ovCard('🧾 เหลือเดือนนี้', (t.surplus < 0 ? '−' : '') + billFmt0(Math.abs(t.surplus)), pct === null ? 'ยังไม่ได้ตั้งงบ' : 'ใช้ไป ' + pct + '% ของงบ', pct === null || pct < ALERT_BUDGET_PCT ? '' : pct <= 100 ? 'warn' : 'bad', t.surplus < 0);
 }
 function renderAlerts() {
   renderOvCash();
@@ -557,10 +560,10 @@ function billRenderTrend() {
     data: {
       labels: months.map(ym => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('th-TH', { month: 'short' }); }),
       datasets: [
-        { type: 'bar', label: 'รายรับ', data: data.map(d => Math.round(d.income)), backgroundColor: '#16A34A', borderRadius: 4, order: 2 },
-        { type: 'bar', label: 'รายจ่าย', data: data.map(d => Math.round(d.consumption)), backgroundColor: '#D95070', borderRadius: 4, order: 2 },
-        { type: 'line', label: 'เงินเหลือ', data: data.map(d => Math.round(d.surplus)), borderColor: '#2563EB', backgroundColor: '#2563EB', tension: 0.3, pointRadius: 3, borderWidth: 2, order: 1 },
-        { type: 'line', label: 'ลงทุน/ออม', data: data.map(d => Math.round(d.invest)), borderColor: '#7C3AED', backgroundColor: '#7C3AED', borderDash: [5, 4], tension: 0.3, pointRadius: 3, borderWidth: 2, order: 1 }
+        { type: 'bar', label: 'รายรับ', data: data.map(d => Math.round(d.income)), backgroundColor: billCssVar('--ch-green', '#16A34A'), borderRadius: 4, order: 2 },
+        { type: 'bar', label: 'รายจ่าย', data: data.map(d => Math.round(d.consumption)), backgroundColor: billCssVar('--ch-red', '#D95070'), borderRadius: 4, order: 2 },
+        { type: 'line', label: 'เงินเหลือ', data: data.map(d => Math.round(d.surplus)), borderColor: billCssVar('--ch-blue', '#2563EB'), backgroundColor: billCssVar('--ch-blue', '#2563EB'), tension: 0.3, pointRadius: 3, borderWidth: 2, order: 1 },
+        { type: 'line', label: 'ลงทุน/ออม', data: data.map(d => Math.round(d.invest)), borderColor: billCssVar('--ch-purple', '#7C3AED'), backgroundColor: billCssVar('--ch-purple', '#7C3AED'), borderDash: [5, 4], tension: 0.3, pointRadius: 3, borderWidth: 2, order: 1 }
       ]
     },
     options: {
@@ -645,7 +648,7 @@ function billRenderList() {
     const parts = [];
     if (rt.income) parts.push(`รับ <strong style="color:var(--green);">+${billFmt0(rt.income)}</strong>`);
     if (rt.consumption || !(rt.income || rt.invest || rt.ccPaid)) parts.push(`จ่าย <strong style="color:var(--red);">−${billFmt0(rt.consumption)}</strong>`);
-    if (rt.invest) parts.push(`ลงทุน/ออม <strong style="color:#7C3AED;">${billFmt0(rt.invest)}</strong>`);
+    if (rt.invest) parts.push(`ลงทุน/ออม <strong style="color:var(--purple);">${billFmt0(rt.invest)}</strong>`);
     if (rt.ccPaid) parts.push(`จ่ายบิลบัตร ${billFmt0(rt.ccPaid)}`);
     if (rt.refund) parts.push(`หักเงินคืนแล้ว <strong style="color:var(--green);">${billFmt0(rt.refund)}</strong>`);
     const est = (state.transactions || []).filter(t => match(t) && t.currency && t.currency !== 'THB' && !t.thbActual).length;
@@ -1381,7 +1384,7 @@ function billCardField(d, i) {
     .concat(['<option value="__new">➕ เพิ่มบัตรใหม่...</option>']).join('');
   return `<div class="form-group"><label class="form-label">บัตรใบไหน</label>
     <select class="form-select" onchange="billDraftPickCard(${i},this.value)">${opts}</select>
-    ${unknown ? `<button class="bill-del" style="text-align:left;font-size:11px;color:var(--accent);" onclick="billDraftSaveUnknownCard(${i})">💾 บันทึก "${esc(d.card)}" ลง dropdown</button>` : ''}</div>`;
+    ${unknown ? `<button class="bill-del" style="text-align:left;font-size:11px;color:var(--accent-ink);" onclick="billDraftSaveUnknownCard(${i})">💾 บันทึก "${esc(d.card)}" ลง dropdown</button>` : ''}</div>`;
 }
 function billDraftPickCard(i, v) {
   const d = billState.drafts[i];
@@ -1420,7 +1423,7 @@ function billTopCats(type, selected) {
 function billCatField(d, i) {
   const keys = d.catAll ? BILL_CATS[d.type].map(c => c.key) : billTopCats(d.type, d.category);
   const tiles = keys.map(k => { const c = billCat(k, d.type); return `<button type="button" class="bill-cat-tile ${k === d.category ? 'on' : ''}" onclick="billDraftSet(${i},'category','${k}',true)"><span class="ic">${c.icon}</span><span class="lb">${esc(c.label)}</span></button>`; }).join('');
-  return `<div class="form-group full"><label class="form-label" style="display:flex;justify-content:space-between;">หมวด<button type="button" class="bill-del" style="font-size:11px;color:var(--accent);" onclick="billDraftSet(${i},'catAll',${!d.catAll},true)">${d.catAll ? 'แสดงเฉพาะที่ใช้บ่อย ▴' : 'ทั้งหมด ▾'}</button></label><div class="bill-cat-grid">${tiles}</div></div>`;
+  return `<div class="form-group full"><label class="form-label" style="display:flex;justify-content:space-between;">หมวด<button type="button" class="bill-del" style="font-size:11px;color:var(--accent-ink);" onclick="billDraftSet(${i},'catAll',${!d.catAll},true)">${d.catAll ? 'แสดงเฉพาะที่ใช้บ่อย ▴' : 'ทั้งหมด ▾'}</button></label><div class="bill-cat-grid">${tiles}</div></div>`;
 }
 // จ่ายด้วย: เงินสด / โอน / e-Wallet / บัตรแต่ละใบ — แตะเดียวตั้ง payMethod (+ card)
 function billPayField(d, i) {
@@ -2199,6 +2202,7 @@ async function folioOpenLink() {
   const m = location.hash.match(/^#go=([\w-]+)$/);
   if (!m) return;
   history.replaceState(null, '', location.pathname + location.search); // รีเฟรชแล้วไม่เด้งกลับมาหน้านี้อีก
+  layerSync(); // รอให้ #go หมดก่อน จึงผูกปุ่มย้อนกลับกับแผงที่เปิดค้าง
   if (Object.hasOwn(FOLIO_LINKS, m[1])) FOLIO_LINKS[m[1]]();
 }
 window.addEventListener('hashchange', folioOpenLink); // แอปเปิดค้างอยู่แล้ว

@@ -129,14 +129,13 @@ function nwPaint() {
   if (!el) return;
   const c = nwNow(), stale = c.rows.filter(r => r.stale).length, prev = nwState.months.find(m => m.id === billAddMonths(todayISO().slice(0, 7), -1));
   const diff = prev ? c.net - prev.net : 0;
-  const note = !nwState.items.length ? 'ยังไม่รวมเงินฝาก PVD ทอง ประกัน และเงินกู้ แตะเพื่อเพิ่ม'
-    : c.missing.length ? 'ยังไม่รวม ' + c.missing.map(r => esc(r.name)).join(', ')
-    : stale ? 'มี ' + stale + ' รายการที่ไม่ได้อัปเดตเกิน ' + NW_STALE_DAYS + ' วัน'
-    : prev ? (diff >= 0 ? '▲ ' : '▼ ') + billFmt0(Math.abs(diff)) + ' จากเดือนก่อน' : '';
-  el.innerHTML = `<div class="ovc-h"><span>💎 ความมั่งคั่งสุทธิ</span><i>ดูรายการ ›</i></div>
-    <div class="ovc-big ${c.net < 0 ? 'neg' : ''}">${nwMoney(c.net)}</div>
-    <div class="ovc-row" style="margin-bottom:0;"><div><span>สินทรัพย์</span><b>${billFmt0(c.assets)}</b></div><div><span>หนี้</span><b>${billFmt0(c.debts)}</b></div></div>
-    ${note ? `<div class="ovc-n">${note}</div>` : ''}`;
+  const [note, tone] = !nwState.items.length ? ['แตะเพื่อใส่เงินฝาก'] : c.missing.length ? ['ยังไม่รวม ' + c.missing.length + ' รายการ', 'warn'] : stale ? [stale + ' รายการควรอัปเดต', 'warn']
+    : prev ? [(diff >= 0 ? '▲ ' : '▼ ') + billFmt0(Math.abs(diff)) + ' เดือนนี้', diff >= 0 ? 'ok' : 'bad'] : ['หนี้ ' + billFmt0(c.debts)];
+  el.innerHTML = ovCard('💎 ความมั่งคั่งสุทธิ', nwMoney(c.net), note, tone, c.net < 0);
+  // ยังไม่ได้กรอกอะไร = ยอดสุทธิคือพอร์ตลบหนี้บัตร ซึ่งไม่ใช่ความมั่งคั่งจริง จึงไม่โชว์ในการ์ดใหญ่
+  const hero = document.getElementById('heroNw');
+  hero.style.display = nwState.items.length ? '' : 'none';
+  hero.textContent = nwState.items.length ? 'ความมั่งคั่งสุทธิ ' + nwMoney(c.net) : '';
   if (document.getElementById('nw-modal').classList.contains('open')) nwPaintList(c);
 }
 function nwRow(r) {
@@ -164,14 +163,14 @@ function nwDrawChart(c) {
   const pts = nwState.items.length ? nwSeries(nwState.months, c, todayISO().slice(0, 7)) : [];
   document.getElementById('nwChartWrap').style.display = pts.length ? '' : 'none';
   if (!pts.length || typeof Chart === 'undefined') return;
-  const col = billCssVar('--text3', '#9E9AAA'), val = k => pts.map(p => p.d ? Math.round(p.d[k]) : null);
+  const col = billCssVar('--text3', '#9E9AAA'), blue = billCssVar('--ch-blue', '#2563EB'), val = k => pts.map(p => p.d ? Math.round(p.d[k]) : null);
   nwState.chart = new Chart(document.getElementById('nwChart').getContext('2d'), {
     data: {
       labels: pts.map(p => { const [y, m] = p.month.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('th-TH', { month: 'short', year: '2-digit' }); }),
       datasets: [
-        { type: 'line', label: 'สุทธิ', data: val('net'), borderColor: '#2563EB', backgroundColor: '#2563EB', tension: 0.3, pointRadius: 3, borderWidth: 2, order: 1 },
-        { type: 'bar', label: 'สินทรัพย์', data: val('assets'), backgroundColor: '#16A34A', borderRadius: 4, maxBarThickness: 28, order: 2 },
-        { type: 'bar', label: 'หนี้', data: val('debts'), backgroundColor: '#D95070', borderRadius: 4, maxBarThickness: 28, order: 2 }
+        { type: 'line', label: 'สุทธิ', data: val('net'), borderColor: blue, backgroundColor: blue, tension: 0.3, pointRadius: 3, borderWidth: 2, order: 1 },
+        { type: 'bar', label: 'สินทรัพย์', data: val('assets'), backgroundColor: billCssVar('--ch-green', '#16A34A'), borderRadius: 4, maxBarThickness: 28, order: 2 },
+        { type: 'bar', label: 'หนี้', data: val('debts'), backgroundColor: billCssVar('--ch-red', '#D95070'), borderRadius: 4, maxBarThickness: 28, order: 2 }
       ]
     },
     options: {

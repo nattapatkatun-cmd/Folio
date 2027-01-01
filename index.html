@@ -14,6 +14,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<script src="js/theme.js"></script>
 <link rel="stylesheet" href="css/app.css">
 <script src="js/privacy.js"></script>
 <!-- Firebase -->
@@ -258,7 +259,7 @@ function attachFirebaseListeners() {
   FB.listen('trades', docs => {
     state.trades = docs.sort((a,b) => (b.createdAt?.seconds||0) - (a.createdAt?.seconds||0));
     window._tradesLoaded = true;
-    renderTrades();
+    renderTrades(); renderAlerts();
   });
   FB.listen('budget_expenses', docs => {
     state.budgetExpenses = docs; renderBudget(); initPhase12();
@@ -342,7 +343,7 @@ if (window._folioReady) tryAttachListeners();
     </div>
 
     <div class="ov-grid">
-    <!-- เฟส 6d: แจ้งเตือนในแอป (บัตรครบกำหนด / DCA ถึงรอบ / งบหมวดใกล้เต็ม / Subscription ใกล้ตัด) -->
+    <!-- เฟส 6d: แจ้งเตือนในแอป (บัตรครบกำหนด / DCA ถึงรอบ / งบหมวดใกล้เต็ม / Subscription ใกล้ตัด / เงินติดลบ / ภาษี) -->
     <div id="alertBar" class="alert-bar" style="display:none;" role="status"></div>
 
     <div class="ov-left">
@@ -351,6 +352,7 @@ if (window._folioReady) tryAttachListeners();
       <div class="card hero-card">
         <div class="hero-label">มูลค่าพอร์ตรวม</div>
         <div class="hero-val" id="totalValue">—</div>
+        <div class="hero-sub" id="heroNw" style="display:none;"></div>
         <div class="hero-pl" title="กำไร/ขาดทุนที่ยังไม่รับรู้">
           <span class="hero-val" id="unrealizedPL">—</span>
           <span class="hero-sub" id="plPctLabel">—</span>
@@ -392,7 +394,7 @@ if (window._folioReady) tryAttachListeners();
         <div class="card-title" style="margin-bottom:0;">⚖️ Rebalancing — สัดส่วนจริง vs เป้าหมาย</div>
         <div style="display:flex;gap:6px;">
           <button id="p10ModeBtn" onclick="p10ToggleMode()" style="font-family:var(--font);font-size:10.5px;background:var(--amber-bg);color:var(--amber);border:0.5px solid var(--border2);border-radius:7px;padding:5px 10px;cursor:pointer;">🏦 Fund Mode</button>
-          <button onclick="p10OpenModal()" style="font-family:var(--font);font-size:10.5px;background:var(--accent-light);color:var(--accent-dark);border:0.5px solid var(--border2);border-radius:7px;padding:5px 10px;cursor:pointer;">🎯 ตั้งเป้าหมาย</button>
+          <button onclick="p10OpenModal()" style="font-family:var(--font);font-size:10.5px;background:var(--accent-light);color:var(--accent-deep);border:0.5px solid var(--border2);border-radius:7px;padding:5px 10px;cursor:pointer;">🎯 ตั้งเป้าหมาย</button>
         </div>
       </div>
       <div id="p10Alert" style="border-radius:9px;padding:9px 12px;font-size:12px;margin-bottom:12px;border:0.5px solid transparent;"></div>
@@ -413,17 +415,19 @@ if (window._folioReady) tryAttachListeners();
     </div>
 
     <div class="ov-right">
+    <div class="ov-quad">
     <!-- กระแสเงินสดเดือนนี้ (renderOvCash ใน js/bill.js) -->
-    <button type="button" class="card ov-cash" id="ovCash" onclick="billAlertGo('bills','overview')" aria-label="กระแสเงินสดเดือนนี้ เปิดหน้าบิล"></button>
+    <button type="button" class="card ov-cash" id="ovCash" onclick="billAlertGo('bills','overview')"></button>
 
     <!-- ความมั่งคั่งสุทธิ (nwPaint ใน js/networth.js) -->
-    <button type="button" class="card ov-cash" id="ovNw" onclick="nwOpen()" aria-label="ความมั่งคั่งสุทธิ เปิดรายการสินทรัพย์และหนี้"></button>
+    <button type="button" class="card ov-cash" id="ovNw" onclick="nwOpen()"></button>
 
     <!-- Cashflow 90 วันและเงินสำรอง (cfPaint ใน js/cashflow.js) -->
-    <button type="button" class="card ov-cash" id="ovCf" onclick="cfOpen()" aria-label="เงิน 90 วันข้างหน้าและเงินสำรองฉุกเฉิน"></button>
+    <button type="button" class="card ov-cash" id="ovCf" onclick="cfOpen()"></button>
 
     <!-- ลดหย่อนภาษี (taxPaint ใน js/tax.js) -->
-    <button type="button" class="card ov-cash" id="ovTax" onclick="taxOpen()" aria-label="ลดหย่อนภาษี เปิดรายละเอียด"></button>
+    <button type="button" class="card ov-cash" id="ovTax" onclick="taxOpen()"></button>
+    </div>
 
     <!-- Phase 11: Decision Alerts -->
     <div class="ov-p11" id="p11AlertsWrap" style="display:none;">
@@ -529,7 +533,7 @@ if (window._folioReady) tryAttachListeners();
         </div>
         <div style="background:var(--bg);border-radius:10px;padding:12px;text-align:center;">
           <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:5px;">ซื้อเดือนนี้ (แนะนำ)</div>
-          <div id="p17MonthlyBuy" style="font-size:clamp(12px,3.5vw,18px);font-family:var(--font-serif);color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</div>
+          <div id="p17MonthlyBuy" style="font-size:clamp(12px,3.5vw,18px);font-family:var(--font-serif);color:var(--accent-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</div>
         </div>
       </div>
 
@@ -583,7 +587,7 @@ if (window._folioReady) tryAttachListeners();
         </div>
         <!-- News-driven portfolio review (no budget needed) -->
         <button onclick="p17ReviewRun()" id="p17revBtn"
-          style="font-family:var(--font);font-size:12px;font-weight:600;padding:10px 16px;border-radius:10px;border:0.5px solid var(--accent);background:var(--accent-light);color:var(--accent);cursor:pointer;width:100%;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:6px;">
+          style="font-family:var(--font);font-size:12px;font-weight:600;padding:10px 16px;border-radius:10px;border:0.5px solid var(--accent);background:var(--accent-light);color:var(--accent-ink);cursor:pointer;width:100%;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:6px;">
           <div class="spinner" id="p17revSpinner"></div>
           🔍 รีวิวพอร์ตตอนนี้ (อิงข่าวล่าสุด)
         </button>
@@ -707,7 +711,7 @@ if (window._folioReady) tryAttachListeners();
 
       <!-- AI narrative -->
       <div id="p12AiBox" style="display:none;background:var(--accent-light);border:0.5px solid var(--border2);border-radius:10px;padding:14px;">
-        <div style="font-size:11px;font-weight:500;color:var(--accent);margin-bottom:8px;">🤖 AI สรุปภาพรวมเดือนนี้</div>
+        <div style="font-size:11px;font-weight:500;color:var(--accent-ink);margin-bottom:8px;">🤖 AI สรุปภาพรวมเดือนนี้</div>
         <div id="p12AiText" style="font-size:12px;color:var(--text);line-height:1.8;"></div>
       </div>
     </div>
@@ -739,9 +743,9 @@ if (window._folioReady) tryAttachListeners();
 
       <!-- Default tickers always shown -->
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;" id="bmDefaultTags">
-        <span style="font-size:10px;background:var(--amber-bg);color:#B45309;padding:2px 8px;border-radius:99px;">🟡 BTC</span>
-        <span style="font-size:10px;background:#EFF6FF;color:#2563EB;padding:2px 8px;border-radius:99px;">🇺🇸 SPY</span>
-        <span style="font-size:10px;background:#F5F3FF;color:#7C3AED;padding:2px 8px;border-radius:99px;">🇹🇭 SET</span>
+        <span style="font-size:10px;background:var(--amber-bg);color:var(--amber);padding:2px 8px;border-radius:99px;">🟡 BTC</span>
+        <span style="font-size:10px;background:var(--blue-bg);color:var(--blue);padding:2px 8px;border-radius:99px;">🇺🇸 SPY</span>
+        <span style="font-size:10px;background:var(--purple-bg);color:var(--purple);padding:2px 8px;border-radius:99px;">🇹🇭 SET</span>
       </div>
 
       <!-- Custom ticker input -->
@@ -831,7 +835,7 @@ if (window._folioReady) tryAttachListeners();
       <div class="card-title">🤖 AI วิเคราะห์การใช้จ่าย + การลงทุน
         <button class="refresh-btn" id="billAiBtn" onclick="billRunAi()" style="font-size:11px;padding:6px 14px;">วิเคราะห์ ›</button>
       </div>
-      <div style="font-size:11px;color:var(--text3);">แตะแล้วเปิดแชต 🤖 ผู้ช่วย AI ที่หน้าแรกพร้อมคำถามตั้งต้น — Gemini ดูรายรับ-รายจ่ายจริง แผน DCA และพอร์ต แล้วแนะนำว่าลงทุนเพิ่ม/ลดได้เท่าไร</div>
+      <div style="font-size:11px;color:var(--text3);">แตะแล้วเปิดแชต 🤖 ผู้ช่วย AI พร้อมคำถามตั้งต้น — Gemini ดูรายรับ-รายจ่ายจริง แผน DCA และพอร์ต แล้วแนะนำว่าลงทุนเพิ่ม/ลดได้เท่าไร</div>
     </div>
 
     </section>
@@ -894,7 +898,7 @@ if (window._folioReady) tryAttachListeners();
         <button class="aih-chip rwc-chip" onclick="aihOpenWith('ช้อปห้าง Central ฿8,000 รูดใบไหนดี ควรแยกบิลไหม','cards')">🏬 ช้อป Central ฿8,000</button>
         <button class="aih-chip rwc-chip" onclick="aihOpenWith('สรุปรอบบิลนี้: แต่ละหมวดควรใช้บัตรใบไหน และเพดานไหนใกล้เต็มบ้าง','cards')">🧭 แผนรอบบิลนี้</button>
       </div>
-      <div class="sg-msub" style="margin-top:8px;line-height:1.6;">แตะแล้วเปิดแชต 🤖 ผู้ช่วย AI ที่หน้าแรกพร้อมคำถามนี้ — AI เห็นข้อมูลบัตร เพดานโปร และรอบบิลของคุณ พิมพ์ถามต่อได้ที่นั่น</div>
+      <div class="sg-msub" style="margin-top:8px;line-height:1.6;">แตะแล้วเปิดแชต 🤖 ผู้ช่วย AI พร้อมคำถามนี้ — AI เห็นข้อมูลบัตร เพดานโปร และรอบบิลของคุณ พิมพ์ถามต่อได้เลย</div>
     </div>
     <div class="card" style="margin-bottom:var(--gap);">
       <div id="billRw"></div>
@@ -948,6 +952,14 @@ if (window._folioReady) tryAttachListeners();
       <div class="page-title">ตั้งค่า</div>
     </div>
 
+    <div class="card" style="margin-bottom:14px;" id="thCard">
+      <div class="card-title">🎨 ธีม</div>
+      <div class="th-pick" id="thPick" role="group" aria-label="เลือกธีม">
+        <button type="button" class="bill-chip" data-v="auto" onclick="thSet('auto')">ตามระบบ</button>
+        <button type="button" class="bill-chip" data-v="light" onclick="thSet('light')">☀️ สว่าง</button>
+        <button type="button" class="bill-chip" data-v="dark" onclick="thSet('dark')">🌙 มืด</button>
+      </div>
+    </div>
     <div class="card" style="margin-bottom:14px;" id="pvCard">
       <div class="card-title">🔐 ล็อกแอปและซ่อนยอด</div>
       <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">
@@ -1035,7 +1047,7 @@ if (window._folioReady) tryAttachListeners();
     <!-- AI Keys — สำคัญที่สุด -->
     <div class="card" style="margin-bottom:14px;border:1.5px solid var(--accent-light);">
       <div class="card-title">🤖 Gemini AI Key <span style="font-size:10px;color:var(--text3);font-weight:400;">— ใส่ได้สูงสุด 4 key สลับอัตโนมัติเมื่อ quota หมด</span></div>
-      <div style="background:var(--accent-light);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:var(--accent);">
+      <div style="background:var(--accent-light);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:var(--accent-ink);">
         ขอ key ฟรีได้ที่ <strong>aistudio.google.com</strong> → Get API Key · โควตานับต่อ Google project ไม่ใช่ต่อ key หลาย key ใน project เดียวกันใช้โควตาร่วมกัน
       </div>
       <div class="key-grid">
@@ -1081,8 +1093,8 @@ if (window._folioReady) tryAttachListeners();
 
     <!-- Phase 17: Portfolio Sheet -->
     <div class="card" style="margin-bottom:14px;border:1.5px solid var(--accent-light);">
-      <div class="card-title">📊 Google Sheets Portfolio <span style="font-size:10px;color:var(--accent);font-weight:400;">— AI วิเคราะห์พอร์ตจาก Sheet</span></div>
-      <div style="background:var(--accent-light);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:var(--accent);">
+      <div class="card-title">📊 Google Sheets Portfolio <span style="font-size:10px;color:var(--accent-ink);font-weight:400;">— AI วิเคราะห์พอร์ตจาก Sheet</span></div>
+      <div style="background:var(--accent-light);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:var(--accent-ink);">
         ใช้ไฟล์ <strong>portfolio_nav_tracker</strong> หรือ Sheet ที่มี tab <code>Portfolio_NAV</code>, <code>Execution_Plan</code>, <code>Inputs</code><br>
         <span style="color:var(--text2);">🔄 Sheet ใน topbar จะดึงราคาจาก tab <code>Portfolio_NAV</code> (Column A=ชื่อ, Column E=ราคา) อัตโนมัติ</span>
       </div>
@@ -1101,7 +1113,7 @@ if (window._folioReady) tryAttachListeners();
     <div class="card" style="margin-bottom:14px;border:1.5px solid var(--accent-light);" id="secCard">
       <div class="card-title">🔒 ล็อกข้อมูลให้เข้าได้เฉพาะคุณ</div>
       <div style="font-size:12px;color:var(--text2);line-height:1.7;">
-        <strong>1. Firestore</strong> — คัดลอก rules นี้ (มี UID ของบัญชีที่ล็อกอินอยู่แล้ว) → <a href="https://console.firebase.google.com/project/folio-5fcd0/firestore/rules" target="_blank" rel="noopener" style="color:var(--accent);">Firebase Console → Rules</a> → วางทับ → Publish → กดตรวจ
+        <strong>1. Firestore</strong> — คัดลอก rules นี้ (มี UID ของบัญชีที่ล็อกอินอยู่แล้ว) → <a href="https://console.firebase.google.com/project/folio-5fcd0/firestore/rules" target="_blank" rel="noopener" style="color:var(--accent-ink);">Firebase Console → Rules</a> → วางทับ → Publish → กดตรวจ
       </div>
       <pre id="secRules" style="margin:8px 0;background:#1e1e1e;color:#d4d4d4;border-radius:8px;padding:12px;font-size:11px;line-height:1.6;white-space:pre-wrap;word-break:break-word;"></pre>
       <div style="display:flex;gap:8px;">
@@ -1124,7 +1136,7 @@ if (window._folioReady) tryAttachListeners();
       </div>
       <div id="secSheetOut" role="status" style="font-size:12px;margin-top:6px;line-height:1.6;"></div>
       <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.6;">
-        ถ้ามีบริการอื่นที่ใช้ token เดิมกับ Sheet นี้ ต้องเปลี่ยนเป็นรหัสใหม่ด้วย · Sheet ใหม่ที่ยังไม่มีสคริปต์: <a href="#" onclick="secCopySheetScript(true);return false;" style="color:var(--accent);">คัดลอกโค้ดเต็ม</a> (ห้ามวางทับสคริปต์เดิม)
+        ถ้ามีบริการอื่นที่ใช้ token เดิมกับ Sheet นี้ ต้องเปลี่ยนเป็นรหัสใหม่ด้วย · Sheet ใหม่ที่ยังไม่มีสคริปต์: <a href="#" onclick="secCopySheetScript(true);return false;" style="color:var(--accent-ink);">คัดลอกโค้ดเต็ม</a> (ห้ามวางทับสคริปต์เดิม)
       </div>
     </div>
 

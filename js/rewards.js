@@ -544,7 +544,7 @@ function billRwFxCompare(t, base) {
   }).join('');
   return `<div class="rw-fx"><div style="font-weight:600;margin-bottom:4px;">💱 แต้มเยอะ vs ค่าธรรมเนียมต่ำ (ยอด ${billFmt0(base)})</div>
     <div style="font-size:11px;color:var(--text2);margin-bottom:4px;">เทียบกับ <b>${esc(low.prof.card)}</b> (FX ${low.fee}% · ${low.miles.toFixed(1)} ไมล์)</div>${lines || '<div style="font-size:11px;color:var(--text3);">ไม่มีใบที่ได้ไมล์มากกว่า</div>'}
-    <div style="font-size:11.5px;margin-top:6px;">ถ้าตีไมล์ ROP ละ ฿<input class="form-input" type="number" min="0.05" step="0.05" value="${mb}" style="width:64px;padding:3px 6px;font-size:12px;display:inline-block;" onchange="billRwSetMileBaht(this.value)"> → คุ้มสุดหลังหักค่า FX: <b style="color:var(--accent-dark);">${esc(best.prof.card)}</b> (สุทธิ ${net(best) >= 0 ? '+' : '−'}${billFmt(Math.abs(Math.round(net(best) * 100) / 100))})</div>
+    <div style="font-size:11.5px;margin-top:6px;">ถ้าตีไมล์ ROP ละ ฿<input class="form-input" type="number" min="0.05" step="0.05" value="${mb}" style="width:64px;padding:3px 6px;font-size:12px;display:inline-block;" onchange="billRwSetMileBaht(this.value)"> → คุ้มสุดหลังหักค่า FX: <b style="color:var(--accent-deep);">${esc(best.prof.card)}</b> (สุทธิ ${net(best) >= 0 ? '+' : '−'}${billFmt(Math.abs(Math.round(net(best) * 100) / 100))})</div>
     <div style="font-size:10px;color:var(--text3);margin-top:4px;line-height:1.5;">ไม่รวมบัตรที่ไม่มีอัตรา ROP (KBank, KWE) · ค่าธรรมเนียมตามที่ตั้งรายใบ (ไม่ได้ตั้ง = ${billDefaultFxFee()}%) · ถ้าจะใช้แต้มแลกส่วนลด/เงินคืนแทนไมล์ ให้ดูโหมด ฿ มูลค่าบาท</div></div>`;
 }
 
@@ -695,7 +695,7 @@ function billRwRuleEditor(q, prof, r) {
     <label style="display:flex;gap:8px;align-items:flex-start;font-size:11.5px;cursor:pointer;">
       <input type="checkbox" ${prof.off[r.id] ? '' : 'checked'} onchange='billRwSet(${q},"off:${r.id}",!this.checked)' style="margin-top:2px;accent-color:var(--accent);">
       <span>${esc(r.label)}${tag}<br><span style="color:var(--text2);font-size:10.5px;">${esc(billRwRuleDesc(r, unit))}</span>${r.note ? '<br><span style="color:var(--text3);font-size:10.5px;">' + esc(r.note) + '</span>' : ''}</span></label>
-    <details style="margin-left:22px;"><summary style="font-size:10.5px;color:var(--accent);cursor:pointer;">✏️ แก้ตัวเลข${r.custom ? ' / ลบ' : ''}</summary>
+    <details style="margin-left:22px;"><summary style="font-size:10.5px;color:var(--accent-ink);cursor:pointer;">✏️ แก้ตัวเลข${r.custom ? ' / ลบ' : ''}</summary>
       <div class="rw-ed">${fields}</div>
       ${r.custom ? `<button class="bill-del" style="font-size:11px;color:var(--red);" onclick='billRwCustomDel(${q},${rid})'>🗑️ ลบโปรนี้</button>` : ''}</details></div>`;
 }
@@ -721,7 +721,7 @@ function billRwBaseSet(card, field, value) {
 function billRwCustomForm(q, card) {
   const id = 'rwc' + Math.abs([...card].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7));
   const tagOpts = '<option value="all">ทุกการใช้จ่าย</option><option value="fx">🌏 สกุลเงินต่างประเทศ</option>' + Object.keys(BILL_RW_TAGS).map(k => `<option value="${k}">${BILL_RW_TAGS[k]}</option>`).join('');
-  return `<details style="margin-top:6px;"><summary style="font-size:11.5px;color:var(--accent);cursor:pointer;">➕ เพิ่มโปร/สิทธิ์ใหม่ของบัตรนี้</summary>
+  return `<details style="margin-top:6px;"><summary style="font-size:11.5px;color:var(--accent-ink);cursor:pointer;">➕ เพิ่มโปร/สิทธิ์ใหม่ของบัตรนี้</summary>
     <div class="rw-ed" id="${id}">
       <label class="rw-ed-f" style="grid-column:1/-1;">ชื่อโปร<input class="form-input" data-f="label" placeholder="เช่น ลงทะเบียน x5 ร้านอาหาร ธ.ค."></label>
       <label class="rw-ed-f">หมวด<select class="form-select" data-f="tag">${tagOpts}</select></label>
