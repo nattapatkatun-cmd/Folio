@@ -268,6 +268,8 @@ function attachFirebaseListeners() {
     state.transactions = docs; window._billTxLoaded = true;
     if (typeof window.billOnData === 'function') window.billOnData();
   });
+  FB.listen('networth_items', docs => nwOnItems(docs));
+  FB.listen('networth_months', docs => nwOnMonths(docs));
   FB.listen('subscriptions', docs => {
     state.subscriptions = docs;
     if (typeof window.billOnData === 'function') window.billOnData();
@@ -408,6 +410,9 @@ if (window._folioReady) tryAttachListeners();
     <div class="ov-right">
     <!-- กระแสเงินสดเดือนนี้ (renderOvCash ใน js/bill.js) -->
     <button type="button" class="card ov-cash" id="ovCash" onclick="billAlertGo('bills','overview')" aria-label="กระแสเงินสดเดือนนี้ เปิดหน้าบิล"></button>
+
+    <!-- ความมั่งคั่งสุทธิ (nwPaint ใน js/networth.js) -->
+    <button type="button" class="card ov-cash" id="ovNw" onclick="nwOpen()" aria-label="ความมั่งคั่งสุทธิ เปิดรายการสินทรัพย์และหนี้"></button>
 
     <!-- Phase 11: Decision Alerts -->
     <div class="ov-p11" id="p11AlertsWrap" style="display:none;">
@@ -1288,6 +1293,37 @@ if (window._folioReady) tryAttachListeners();
   </div>
 </div>
 
+<!-- ─── ความมั่งคั่งสุทธิ ─── -->
+<div class="modal-overlay" id="nw-modal">
+  <div class="modal nw-modal">
+    <div class="nw-top"><h3>💎 ความมั่งคั่งสุทธิ</h3><button type="button" class="nw-x" onclick="closeModal('nw-modal')" aria-label="ปิด">✕</button></div>
+    <div id="nwChartWrap" class="nw-chart"><canvas id="nwChart"></canvas></div>
+    <div id="nwBody"></div>
+  </div>
+</div>
+<div class="modal-overlay" id="nw-item-modal">
+  <div class="modal">
+    <h3 id="nw-title">เพิ่มสินทรัพย์</h3>
+    <div class="modal-form">
+      <div class="form-group" id="nw-g-kind"><label class="form-label" for="nw-kind">ประเภท</label><select class="form-select" id="nw-kind" onchange="nwFormKind()"></select></div>
+      <div class="form-group" id="nw-g-name"><label class="form-label" for="nw-name">ชื่อ (ไม่บังคับ)</label><input class="form-input" id="nw-name" maxlength="60" placeholder="เช่น ชื่อบัญชีหรือธนาคาร"></div>
+      <div class="form-group" id="nw-g-value"><label class="form-label" for="nw-value" id="nw-value-label">ยอดเงิน (฿)</label><input class="form-input" id="nw-value" type="number" inputmode="decimal" min="0" step="any" oninput="nwTouched()"></div>
+      <div id="nw-g-gold" class="modal-form">
+        <div class="form-group"><label class="form-label" for="nw-gold-form">ชนิด</label><select class="form-select" id="nw-gold-form" onchange="nwGoldHint()"><option value="bar">ทองคำแท่ง 96.5%</option><option value="jewelry">ทองรูปพรรณ 96.5%</option></select></div>
+        <div class="form-group"><label class="form-label" for="nw-gold-baht">น้ำหนัก (บาททอง · 1 สลึง = 0.25)</label><input class="form-input" id="nw-gold-baht" type="number" inputmode="decimal" min="0" step="any" oninput="nwTouched()"></div>
+        <div class="form-group"><label class="form-label" for="nw-gold-price">ราคาต่อบาททอง (฿ · ไม่บังคับ)</label><input class="form-input" id="nw-gold-price" type="number" inputmode="decimal" min="0" step="any" oninput="nwTouched()"><div class="bar-note" id="nw-gold-hint"></div></div>
+      </div>
+      <div class="form-group"><label class="form-label" for="nw-date">ยอด ณ วันที่</label><input class="form-input" id="nw-date" type="date" onchange="nwTouched(true)"></div>
+      <div class="bar-note" id="nw-hint"></div>
+      <div class="modal-actions">
+        <button class="btn-ghost" onclick="closeModal('nw-item-modal')">ยกเลิก</button>
+        <button class="btn-primary" onclick="nwSaveItem()">บันทึก</button>
+      </div>
+      <button type="button" class="btn-ghost nw-del" id="nw-del" onclick="nwDeleteItem()"></button>
+    </div>
+  </div>
+</div>
+
 <!-- ─── Add Holding Modal ─── -->
 <div class="modal-overlay" id="holding-modal">
   <div class="modal">
@@ -1644,5 +1680,6 @@ if (window._folioReady) tryAttachListeners();
 <script src="js/signals.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/backup.js"></script>
+<script src="js/networth.js"></script>
 </body>
 </html>

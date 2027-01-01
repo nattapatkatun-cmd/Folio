@@ -218,6 +218,7 @@ function updatePortfolioSummary() {
 
   document.getElementById('totalValue').textContent = '฿' + Number(total).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
   renderReconcileNote();
+  if (typeof nwRefresh === 'function') nwRefresh();
   if (!fundsLoaded) {
     document.getElementById('unrealizedPL').textContent = 'กด ✏️ ใส่ราคา เพื่อดู P&L';
     document.getElementById('unrealizedPL').className = 'hero-val';

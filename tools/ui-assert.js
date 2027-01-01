@@ -1366,6 +1366,50 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     } catch (e) { failed++; console.log('FAIL หน้าภาพรวม ' + width, (e.stack || e.message).split('\n').slice(0, 6).join(' ')); }
     errors.push(...s.errors); await s.b.close();
   }));
+  // ───────── แอปเฟส 6: ความมั่งคั่งสุทธิ (window.FB ของจริง + Firebase จำลอง) ─────────
+  await Promise.all([[360, 800], [680, 760]].map(async ([width, height]) => {
+    const base = 'users/nattapat/', iso = n => { const d = new Date(Date.now() - n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const s = await lib.open({ width, height }, '', { fake: {
+      [base + 'holdings/h1']: { ticker: 'VOO', name: 'VOO', type: 'us', shares: 10, avgPrice: 1000, currency: 'THB' },
+      [base + 'settings/bill']: { cards: ['UOB PRVI Miles', 'ร้าน "แปลก"'] },
+      [base + 'transactions/t1']: { date: iso(0), type: 'expense', category: 'food', payMethod: 'card', card: 'UOB PRVI Miles', amount: 700, amountThb: 700, currency: 'THB' },
+      [base + 'transactions/t2']: { date: iso(-40), type: 'expense', category: 'shopping', payMethod: 'card', card: 'UOB PRVI Miles', amount: 300, amountThb: 300, currency: 'THB', installmentId: 'i', installmentNo: 2, installmentOf: 2 }
+    } }), p = s.p;
+    const text = q => p.innerText(q), month = () => p.evaluate(() => window.__fs.docs['users/nattapat/networth_months/' + todayISO().slice(0, 7)]);
+    const writes = () => p.evaluate(() => window.__fs.log.filter(l => l.path.includes('networth_months')).length);
+    try {
+      await p.evaluate(() => { nwSaveMonth(); }); assert.equal(await month(), undefined, 'ยังไม่กรอกอะไร = ไม่เก็บจุดกราฟ');
+      assert.match(await text('#ovNw'), /฿9,000[\s\S]*฿10,000[\s\S]*฿1,000[\s\S]*ยังไม่รวมเงินฝาก/);
+      const a = await rect(p, '#ovCash'), n = await rect(p, '#ovNw'); assert.ok(n.y >= a.b && Math.abs(n.x - a.x) < 2);
+      await p.click('#ovNw'); assert.match(await text('#nwBody'), /ผ่อนคงเหลือ[\s\S]*1 งวด/);
+      // เพิ่มออมทรัพย์ → ทองราคาประมาณ → ยอดบัตรที่กรอกเอง
+      await p.click('text=+ เพิ่มสินทรัพย์'); await p.click('#nw-item-modal .btn-primary'); assert.equal(await p.locator('#nw-item-modal.open').count(), 1, 'ไม่ใส่ยอดต้องบันทึกไม่ได้');
+      await p.fill('#nw-name', '<img src=x onerror=alert(1)>'); await p.fill('#nw-value', '50000.5'); await p.click('#nw-item-modal .btn-primary');
+      assert.ok((await text('#nwBody')).includes('<img src=x')); assert.equal(await p.locator('#nwBody img').count(), 0);
+      await p.click('text=+ เพิ่มสินทรัพย์'); await p.selectOption('#nw-kind', 'gold'); assert.equal(await vis(p, '#nw-g-value'), false);
+      await p.fill('#nw-gold-baht', '2'); await p.click('#nw-item-modal .btn-primary'); assert.match(await text('#nwBody'), /ยังไม่มีราคาทอง/);
+      await p.evaluate(() => nwSaveMonth()); assert.equal(await month(), undefined, 'ทองยังไม่มีราคา = ยังไม่เก็บ');
+      await p.evaluate(() => { window._sgMacro = { GOLD: { price: 4000 }, USDTHB: { price: 32 } }; state.holdings[0].livePrice = 1000; nwOnMacro(); });
+      const gold = Math.round(4000 * 32 / 31.1034768 * 15.244 * 0.965 * 2); assert.ok((await text('#nwBody')).includes('฿' + gold.toLocaleString()), 'ทอง ' + gold);
+      await p.locator('#nwBody .nw-row', { hasText: 'แปลก' }).click(); assert.match(await text('#nw-title'), /ร้าน "แปลก"/); await p.fill('#nw-value', '2000'); await p.click('#nw-item-modal .btn-primary');
+      await p.evaluate(() => nwSaveMonth()); const m = await month();
+      assert.deepEqual([m.debts, m.by.card, m.by.inst, m.by.savings], [3000, 2700, 300, 50000.5]); assert.ok(Math.abs(m.assets - (10000 + 50000.5 + gold)) < 1 && Math.abs(m.net - (m.assets - m.debts)) < 0.01);
+      // ไม่เขียนซ้ำเมื่อยอดเท่าเดิม และจุดจากเครื่องอื่นไม่ทำให้เขียนกลับ
+      const w = await writes(); await p.evaluate(() => { nwSaveMonth(); clearTimeout(nwState.timer); nwState.timer = 0; nwOnMonths(nwState.months.map(x => ({ ...x, net: 1 }))); }); assert.equal(await writes(), w); assert.equal(await p.evaluate(() => nwState.timer), 0);
+      // แก้ชื่ออย่างเดียววันที่เดิม แก้ยอดแล้ววันที่เป็นวันนี้ · ยกเลิกยอดบัตรแล้วกลับไปคิดเอง
+      await p.evaluate(d => { const k = Object.keys(window.__fs.docs).find(x => x.includes('networth_items') && window.__fs.docs[x].kind === 'savings'); FB.update('networth_items', k.split('/').pop(), { asOf: d }); }, iso(45));
+      assert.match(await text('#nwBody'), /ควรอัปเดต/); await p.locator('#nwBody .nw-row', { hasText: '<img' }).click(); assert.equal(await p.inputValue('#nw-date'), iso(45));
+      await p.fill('#nw-name', 'บัญชี A'); assert.equal(await p.inputValue('#nw-date'), iso(45)); await p.fill('#nw-value', '60000'); assert.equal(await p.inputValue('#nw-date'), iso(0)); await p.click('#nw-item-modal .btn-primary');
+      assert.match(await text('#nwBody'), /บัญชี A[\s\S]*฿60,000/); assert.ok(!/ควรอัปเดต/.test(await text('#nwBody')));
+      p.once('dialog', d => d.accept()); await p.locator('#nwBody .nw-row', { hasText: 'แปลก' }).click(); await p.click('#nw-del'); await p.waitForTimeout(50); assert.equal(await p.evaluate(() => nwState.items.some(i => i.kind === 'card')), false);
+      // ไม่ล้นจอ ปุ่มแตะง่าย และซ่อนยอดไม่หลุด
+      assert.ok(await p.evaluate(() => { const e = document.querySelector('#nw-modal .modal'); return e.scrollWidth <= e.clientWidth && document.documentElement.scrollWidth <= innerWidth; }));
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#nw-modal button')].filter(b => b.getBoundingClientRect().height < 44).map(b => b.textContent)), []);
+      await p.evaluate(() => pvToggle()); await p.waitForTimeout(80); for (const q of ['#ovNw', '#nwBody']) assert.ok(!/฿\s?\d/.test(await text(q)), 'ยอดหลุดใน ' + q);
+      assert.deepEqual(s.errors, []); passed++; console.log('PASS แอปเฟส 6: ความมั่งคั่งสุทธิ ' + width + 'px');
+    } catch (e) { failed++; console.log('FAIL แอปเฟส 6 ' + width, (e.stack || e.message).split('\n').slice(0, 9).join(' ')); }
+    errors.push(...s.errors); await s.b.close();
+  }));
   if (errors.length) { failed++; console.log('FAIL: มี JS error ' + errors.length + ' รายการ'); }
   console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL ${passed} PASSED`);
   process.exit(failed ? 1 : 0);

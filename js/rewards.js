@@ -437,6 +437,7 @@ function billDueList(today) {
 }
 let _billDueSent = null, _billDueTimer = 0;
 function billDuePush() {
+  if (typeof nwRefresh === 'function') nwRefresh(); // หนี้บัตรและงวดผ่อนมาจากบิลชุดเดียวกัน
   clearTimeout(_billDueTimer);
   _billDueTimer = setTimeout(() => {
     // ออฟไลน์ = ข้อมูลในเครื่องอาจเก่ากว่าของเครื่องอื่น รอให้ต่อเน็ตก่อน

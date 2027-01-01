@@ -81,6 +81,7 @@ async function sgLoadMacro() {
   }
   const byKey = {}; d.items.forEach(it => { byKey[it.key] = it; });
   window._sgMacro = byKey;
+  if (typeof nwOnMacro === 'function') nwOnMacro();
   g.innerHTML = SG_MACRO_ORDER.map(k => sgMacroCard(k, byKey[k] || { error: 'no data' })).join('');
   sgSum('ovMacroSum', [['S&P', 'SPX'], ['SET', 'SET'], ['ทอง', 'GOLD']].filter(([, k]) => byKey[k] && byKey[k].price != null && byKey[k].prev)
     .map(([n, k]) => n + ' ' + sgPct((byKey[k].price / byKey[k].prev - 1) * 100, 1)).join(' · '));
