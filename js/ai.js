@@ -4,13 +4,20 @@
 
 // ═══════════════════════════════════════════════════════════════════════
 // ผู้ช่วย AI — ศูนย์รวมถาม-ตอบ (3 คำถามสำเร็จรูป + พิมพ์ถามเอง + ถามต่อ)
-// AI เห็นข้อมูลพอร์ตจริงทั้งหมดผ่าน systemInstruction และค้น Google ได้เมื่อจำเป็น
+// AI เห็นข้อมูลพอร์ตจริงทั้งหมดผ่าน systemInstruction และค้น Google เฉพาะปุ่ม 📰 หรือเมื่อเปิดสวิตช์ 🌐 ค้นเว็บ
 // ═══════════════════════════════════════════════════════════════════════
 const AIH_KEY = 'folio_aiHubThread';
 const AIH_MAX_STORE = 30;   // ข้อความที่เก็บในเครื่อง
 const AIH_MAX_SEND = 10;    // ข้อความล่าสุดที่ส่งให้ AI เป็นบริบทการคุย
 let aihThread = [];
 let aihBusy = false;
+// ค้นเว็บใช้โควตาแยกและหมดง่าย → ปิดไว้ก่อน ผู้ใช้เปิดเองเมื่อต้องการข้อมูลล่าสุด (จำค่าไว้ในเครื่อง)
+function aihSearchOn() { return localStorage.getItem('folio_aih_search') === '1'; }
+function aihSetSearch(on) {
+  localStorage.setItem('folio_aih_search', on ? '1' : '0');
+  if (on) localStorage.removeItem('folio_aiSearchOff'); // เปิดเอง = ขอลองค้นใหม่
+}
+const AIH_NO_SEARCH = '\n\nรอบนี้ไม่ได้ค้นเว็บ: ห้ามอ้างข่าวหรือราคาล่าสุดที่ไม่มีในข้อมูล ถ้าคำถามต้องใช้ข้อมูลล่าสุด ให้บอกผู้ใช้เปิดสวิตช์ "🌐 ค้นเว็บ" แล้วถามใหม่';
 
 function aihLoad() {
   try { const t = JSON.parse(localStorage.getItem(AIH_KEY) || '[]'); if (Array.isArray(t)) aihThread = t; } catch (e) { aihThread = []; }
@@ -103,7 +110,7 @@ function aihPreset(kind) {
       '- ทำตาราง | สินทรัพย์ | จำนวนเงิน | เหตุผล (1 ประโยค) | ยอดรวมทุกแถวต้องเท่ากับ ' + budget + ' บาทพอดี ปัดเป็นหลักร้อย',
       '- เน้นตัวที่ต่ำกว่าเป้าหมาย/BuyScore สูง/มีสัญญาณ "ซื้อเพิ่ม" · ไม่ซื้อตัวที่เกินเป้ามาก',
       '- อิงแผน DCA เดิมเป็นฐาน ถ้าไม่เปลี่ยนจากแผนเดิมให้บอกว่า "ตามแผนเดิม"',
-      '- เสนอกองใหม่ที่ไม่มีในพอร์ตได้ไม่เกิน 1 กอง และต้องเขียนว่า (กองใหม่) พร้อมเหตุผลจากข่าวที่ค้นเจอ',
+      '- เสนอกองใหม่ที่ไม่มีในพอร์ตได้ไม่เกิน 1 กอง และต้องเขียนว่า (กองใหม่) พร้อมเหตุผล',
       '- ท้ายตารางบอก 1 ประโยคว่าหลังซื้อแล้วสัดส่วนพอร์ตเข้าใกล้เป้าขึ้นอย่างไร',
     ].join('\n'), { budget });
   } else if (kind === 'health') {
@@ -120,7 +127,7 @@ function aihPreset(kind) {
       '- ไม่เกิน 5 ข่าว เรียงจากกระทบมากไปน้อย',
       '- แต่ละข่าว: **หัวข่าวสั้น** (วันที่) → กระทบตัวไหน · ดีหรือไม่ดี · ควรทำอะไร',
       '- ส่วนใหญ่คำตอบที่ถูกคือ "DCA ต่อตามแผน ไม่ต้องทำอะไร" — บอกตรง ๆ ได้ ห้ามแนะนำขายจากข่าว',
-    ].join('\n'));
+    ].join('\n'), { search: true });
   }
 }
 
@@ -160,7 +167,8 @@ async function aihAsk(display, extra, meta) {
   if (aihBusy) return;
   aihBusy = true;
   const scope = (meta && meta.scope) || '';
-  aihThread.push({ role: 'user', text: display, send: extra ? display + '\n\n' + extra : display, scope, t: Date.now() });
+  const search = !!(meta && meta.search) || aihSearchOn();
+  aihThread.push({ role: 'user', text: display, send: extra ? display + '\n\n' + extra : display, scope, search: !!(meta && meta.search), t: Date.now() });
   aihSave();
   aihRender(true);
   const history = aihThread.slice(-AIH_MAX_SEND).filter(m => m.role === 'user' || (m.role === 'model' && !m.error));
@@ -169,9 +177,9 @@ async function aihAsk(display, extra, meta) {
   const contents = history.map(m => ({ role: m.role, parts: [{ text: m.role === 'user' ? (m.send || m.text) : m.text }] }));
   try {
     const d = await callGemini({
-      systemInstruction: { parts: [{ text: AIH_RULES + (scope === 'cards' ? '\n\nกติกาเพิ่มเติมเมื่อถามเรื่องบัตรเครดิต (บรรทัด "สรุป:" ให้ขึ้นต้นด้วย "แนะนำ: <ชื่อบัตร>"):\n' + RWC_RULES : '') + '\n\n===== ข้อมูลพอร์ตของผู้ใช้ (อัปเดตล่าสุด) =====\n' + aihContext(scope) }] },
+      systemInstruction: { parts: [{ text: AIH_RULES + (scope === 'cards' ? '\n\nกติกาเพิ่มเติมเมื่อถามเรื่องบัตรเครดิต (บรรทัด "สรุป:" ให้ขึ้นต้นด้วย "แนะนำ: <ชื่อบัตร>"):\n' + RWC_RULES : '') + (search ? '' : AIH_NO_SEARCH) + '\n\n===== ข้อมูลพอร์ตของผู้ใช้ (อัปเดตล่าสุด) =====\n' + aihContext(scope) }] },
       contents,
-      tools: [{ google_search: {} }],
+      ...(search ? { tools: [{ google_search: {} }] } : {}),
       generationConfig: { maxOutputTokens: 3000, temperature: 0.4 },
     });
     const text = geminiText(d).trim();
@@ -216,7 +224,7 @@ function aihRetry() {
   if (!q || q.role !== 'user') { aihRender(); return; }
   const extra = q.send && q.send !== q.text ? q.send.slice(q.text.length + 2) : '';
   const bm = q.text.match(/งบ ฿([\d,]+)/);
-  aihAsk(q.text, extra, Object.assign({ scope: q.scope || '' }, bm ? { budget: Number(bm[1].replace(/,/g, '')) } : {}));
+  aihAsk(q.text, extra, Object.assign({ scope: q.scope || '', search: !!q.search }, bm ? { budget: Number(bm[1].replace(/,/g, '')) } : {}));
 }
 function aihClear() {
   if (aihBusy) return;
@@ -256,6 +264,7 @@ function aihRender(scroll) {
 
 (function aihInit() {
   aihLoad();
+  const sw = document.getElementById('aihSearch'); if (sw) sw.checked = aihSearchOn();
   const b = document.getElementById('aihBudget');
   const fill = () => { if (b && !b.value) { const m = Math.round(dcaMonthly() / 100) * 100; if (m > 0) b.value = m; } };
   fill(); setTimeout(fill, 4000);

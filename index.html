@@ -472,8 +472,9 @@ if (window._folioReady) tryAttachListeners();
         <button class="aih-chip" onclick="aihPreset('news')">📰 มีข่าวอะไรกระทบพอร์ต</button>
       </div>
       <div class="aih-budget">งบเดือนนี้ ฿ <input id="aihBudget" type="number" min="0" step="500" inputmode="numeric" placeholder="10000"> <span class="sg-muted">ใช้กับปุ่ม 💰</span></div>
-      <div id="aihEmpty" class="sg-msub" style="margin-top:10px;line-height:1.6;">กดปุ่มด้านบน หรือพิมพ์ถามเองได้เลย เช่น "ถ้าดอลลาร์อ่อนต่อ กองไหนในพอร์ตโดนหนักสุด", "ควรเริ่ม RMF เพิ่มก่อนสิ้นปีไหม" · AI เห็นพอร์ต แผน DCA สัญญาณตลาด และรายรับรายจ่ายของคุณ และค้นข่าวล่าสุดได้</div>
+      <div id="aihEmpty" class="sg-msub" style="margin-top:10px;line-height:1.6;">กดปุ่มด้านบน หรือพิมพ์ถามเองได้เลย เช่น "ถ้าดอลลาร์อ่อนต่อ กองไหนในพอร์ตโดนหนักสุด", "ควรเริ่ม RMF เพิ่มก่อนสิ้นปีไหม" · AI เห็นพอร์ต แผน DCA สัญญาณตลาด และรายรับรายจ่ายของคุณ ส่วนข่าวล่าสุดใช้ปุ่ม 📰 หรือเปิด 🌐 ค้นเว็บ</div>
       <div class="aih-thread" id="aihThread"></div>
+      <label class="aih-search"><input type="checkbox" id="aihSearch" onchange="aihSetSearch(this.checked)"> 🌐 ค้นเว็บ <span class="sg-muted">เปิดเมื่อต้องการข้อมูลล่าสุด ใช้โควตามากขึ้น</span></label>
       <div class="aih-input">
         <textarea id="aihInput" rows="1" placeholder="พิมพ์ถามเอง หรือถามต่อจากคำตอบ…" oninput="aihAutoGrow(this)" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();aihSendTyped();}"></textarea>
         <button id="aihSend" onclick="aihSendTyped()">ส่ง</button>
@@ -986,7 +987,7 @@ if (window._folioReady) tryAttachListeners();
     <div class="card" style="margin-bottom:14px;border:1.5px solid var(--accent-light);">
       <div class="card-title">🤖 Gemini AI Key <span style="font-size:10px;color:var(--text3);font-weight:400;">— ใส่ได้สูงสุด 4 key สลับอัตโนมัติเมื่อ quota หมด</span></div>
       <div style="background:var(--accent-light);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:var(--accent);">
-        ขอ key ฟรีได้ที่ <strong>aistudio.google.com</strong> → Get API Key (ฟรี 15 RPM / 1M tokens/วัน)
+        ขอ key ฟรีได้ที่ <strong>aistudio.google.com</strong> → Get API Key · โควตานับต่อ Google project ไม่ใช่ต่อ key หลาย key ใน project เดียวกันใช้โควตาร่วมกัน
       </div>
       <div class="key-grid">
         <div class="form-group"><label class="form-label">Key 1 (หลัก)</label><input class="form-input" id="cfg-gemini-0" placeholder="AIzaSy..."></div>
@@ -994,6 +995,7 @@ if (window._folioReady) tryAttachListeners();
         <div class="form-group"><label class="form-label">Key 3 (สำรอง)</label><input class="form-input" id="cfg-gemini-2" placeholder="AIzaSy..."></div>
         <div class="form-group"><label class="form-label">Key 4 (สำรอง)</label><input class="form-input" id="cfg-gemini-3" placeholder="AIzaSy..."></div>
       </div>
+      <div id="aiUsage" style="font-size:12px;color:var(--text2);line-height:1.7;margin-top:8px;"></div>
     </div>
 
     <!-- เฟส 1 (แอป): ล็อกข้อมูล — ปุ่มตรวจอ่านอย่างเดียว -->

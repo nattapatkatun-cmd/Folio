@@ -376,6 +376,7 @@ function showPage(id) {
     el.innerHTML = INVEST_TABS.map(([k, l]) => `<button class="${k === id ? 'on' : ''}" onclick="showPage('${k}')">${l}</button>`).join('');
   });
   if (id === 'bills' && typeof billRender === 'function') billRender(); // Chart.js ต้องวาดตอน canvas มองเห็นแล้ว
+  if (id === 'settings' && typeof renderGeminiUsage === 'function') renderGeminiUsage();
   if (id === 'signals' && typeof sgOnShowSignals === 'function') sgOnShowSignals();
   if (id === 'overview' && typeof renderAlerts === 'function') renderAlerts();
 }
