@@ -132,9 +132,28 @@ function taxSaving(x, kind, amount) {
 }
 
 // ─── ต่อกับข้อมูลในแอป ───
-const taxState = { items: [], itemsLoaded: false, years: [], year: 0, form: null };
-function taxOnItems(docs) { taxState.items = docs; taxState.itemsLoaded = true; taxPaint(); }
-function taxOnYears(docs) { taxState.years = docs; taxPaint(); }
+const taxState = { items: [], itemsLoaded: false, yearsLoaded: false, years: [], year: 0, form: null };
+function taxOnItems(docs) { taxState.items = docs; taxState.itemsLoaded = true; renderAlerts(); }
+function taxOnYears(docs) { taxState.years = docs; taxState.yearsLoaded = true; renderAlerts(); } // renderAlerts วาดการ์ดภาษีให้ด้วย
+// ม.ค.–8 เม.ย. = เรื่องที่ค้างของปีก่อนก่อนยื่น · พ.ย.–ธ.ค. = ยังซื้อ RMF / Thai ESG ลดภาษีปีนี้ได้อีก
+function taxAlert() {
+  const today = todayISO(), md = today.slice(5), now = taxYearOf(today);
+  if (window.FB && !(taxState.itemsLoaded && taxState.yearsLoaded && window._tradesLoaded && window._billTxLoaded)) return null;
+  const alert = (key, end, text) => ({ key: 'tax:' + key, level: 'warn', sort: 20 + nwDays(today, end), go: ['overview', 'tax'], text });
+  if (md <= '04-08') {
+    if (now - 1 < TAX_FIRST) return null;
+    const y = now - 1, x = taxInput(y), wait = taxSuggest(x).length, end = today.slice(0, 4) + '-04-08';
+    if (wait) return alert(y + ':check', end, `🏛️ ภาษีปี ${y} มี ${wait} เรื่องรอตรวจก่อนยื่น`);
+    return taxCalc(x).hasIncome ? null : alert(y + ':income', end, `🏛️ ยังไม่ได้ใส่รายได้ปี ${y} ใส่แล้วแอปจะคำนวณภาษีให้`);
+  }
+  if (md < '11-01') return null;
+  const x = taxInput(now), c = taxCalc(x);
+  if (!c.hasIncome) return null;
+  // ซื้อทั้งสองอย่างพร้อมกัน ไม่เอายอดที่คิดแยกมาบวกกัน เพราะเงินก้อนหลังอาจตกไปอยู่ขั้นภาษีที่ต่ำกว่า
+  const add = c.kinds.filter(k => (k.kind === 'rmf' || k.kind === 'esg') && k.left >= 1).map(k => ({ year: now, kind: k.kind, amount: k.left }));
+  const save = nwRound(c.tax - taxCalc({ ...x, items: x.items.concat(add) }).tax);
+  return save >= 1 ? alert(now + ':room', today.slice(0, 4) + '-12-31', `🏛️ ซื้อ ${add.map(a => TAX_KINDS[a.kind].label).join(' / ')} เต็มสิทธิก่อนสิ้นปี ลดภาษีได้อีกประมาณ ${billFmt0(save)}`) : null;
+}
 // ไม่ระบุปี = ปีที่เปิดดูอยู่
 function taxInput(pick) {
   const today = todayISO(), list = taxYearList(today), year = pick || (list.includes(taxState.year) ? taxState.year : taxDefaultYear(today)), trades = state.trades || [], txs = state.transactions || [];
@@ -160,11 +179,9 @@ function taxResult(c) {
 function taxPaint() {
   const el = document.getElementById('ovTax');
   if (!el) return;
-  const x = taxInput(), c = taxCalc(x), sug = taxSuggest(x), r = taxResult(c);
-  el.innerHTML = `<div class="ovc-h"><span>🧾 ลดหย่อนภาษี ปี ${c.year}</span><i>ดูรายละเอียด ›</i></div>` + (c.hasIncome
-    ? `<div class="ovc-row" style="margin:8px 0 0;"><div><span>ใช้สิทธิแล้ว</span><b>${billFmt0(c.total)}</b></div><div><span>${r[0]}</span><b>${r[1]}</b></div></div>
-      <div class="ovc-n">${sug.length ? 'มี ' + sug.length + ' เรื่องรอตรวจก่อนนับ' : x.year < taxYearOf(x.today) ? 'ยื่นแบบกระดาษได้ถึง 31 มี.ค. ' + (c.year + 1) : 'เป็นค่าประมาณจากรายได้ที่กรอก'}</div>`
-    : `<div class="ovc-n">${sug.length ? 'มี ' + sug.length + ' เรื่องที่อาจลดหย่อนได้ ' : ''}ใส่รายได้ทั้งปีก่อน แล้วแอปจะคำนวณให้ แตะเพื่อเริ่ม</div>`);
+  const x = taxInput(), c = taxCalc(x), sug = taxSuggest(x), wait = sug.length ? 'รอตรวจ ' + sug.length + ' เรื่อง' : '';
+  const kind = c.diff === null ? 'ภาษีทั้งปี' : c.diff < 0 ? 'ได้คืน' : c.diff > 0 ? 'จ่ายเพิ่ม' : 'ไม่ต้องจ่ายเพิ่ม';
+  el.innerHTML = ovCard('🏛️ ภาษีปี ' + c.year, c.hasIncome ? taxResult(c)[1] : '—', c.hasIncome ? kind + (wait ? ' · ' + wait : 'โดยประมาณ') : wait || 'ใส่รายได้ก่อน', wait ? 'warn' : c.hasIncome && c.diff < 0 ? 'ok' : '');
   if (document.getElementById('tax-modal').classList.contains('open')) taxPaintBody(x, c, sug);
 }
 function taxPaintBody(x, c, sug) {

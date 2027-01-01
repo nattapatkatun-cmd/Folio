@@ -683,6 +683,38 @@ document.addEventListener('click', function(e) {
 
 function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+// ─── ปุ่มย้อนกลับของเบราว์เซอร์/Android ปิดทีละชั้น (modal และแผง AI) ───
+// เปิด 1 ชั้น = ประวัติ 1 รายการ { layer: n } · ปิดเองด้วย ✕ / พื้นหลัง / Esc = ถอยประวัติคืนให้เท่าจำนวนชั้นที่เหลือ
+// เฝ้าที่ class แทนการแก้ openModal/closeModal เพราะมีหลายจุดที่เปิดปิดโดยไม่ผ่านสองฟังก์ชันนี้
+let layerOpen = [], layerDepth = (history.state && history.state.layer) || 0, layerBusy = false;
+function layerRead() {
+  const now = [...document.querySelectorAll('.modal-overlay.open, #aihCard.aih-sheet-open')];
+  layerOpen = layerOpen.filter(e => now.includes(e)).concat(now.filter(e => !layerOpen.includes(e)));
+}
+function layerSync() {
+  layerRead();
+  if (layerBusy || /^#go=/.test(location.hash)) return; // กำลังถอยอยู่ หรือลิงก์จากแอป Android ยังไม่ถูกอ่าน → มาทำต่อทีหลัง
+  while (layerDepth < layerOpen.length) history.pushState({ layer: ++layerDepth }, '');
+  if (layerDepth > layerOpen.length) { layerBusy = true; history.go(layerOpen.length - layerDepth); }
+}
+function layerClose(el) {
+  if (el.id === 'aihCard') aihCloseSheet();
+  else if (el.id === 'bill-confirm-modal') billCloseConfirm(); // เท่ากับกด "ยกเลิก"
+  else closeModal(el.id);
+}
+window.addEventListener('popstate', e => {
+  const mine = layerBusy;
+  layerBusy = false; layerDepth = (e.state && e.state.layer) || 0;
+  layerRead();
+  if (!mine && !/^#go=/.test(location.hash)) layerOpen.slice(layerDepth).reverse().forEach(layerClose);
+  layerSync();
+});
+(() => {
+  const w = new MutationObserver(layerSync);
+  document.querySelectorAll('.modal-overlay, #aihCard').forEach(e => w.observe(e, { attributes: true, attributeFilter: ['class'] }));
+  if (layerDepth) layerSync(); // โหลดหน้าใหม่ตอนแผงเปิดค้าง
+})();
 document.querySelectorAll('.modal-overlay').forEach(m => {
   m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); });
 });
@@ -786,10 +818,10 @@ function renderHoldings() {
       drift = h.change || 0; // fallback to price change
     }
 
-    if (top5ids.has(valueKey)) tags.push({ label: 'Top', color: '#1D4ED8', bg: '#EEF3FE' });
-    if (Math.abs(drift) > 5) tags.push({ label: drift > 0 ? 'Drift+' : 'Drift-', color: '#B45309', bg: '#FEF3C7' });
-    if (score >= buyThreshold && score > 0) tags.push({ label: 'Buy', color: '#16A34A', bg: '#DCFCE7' });
-    if (bottom3ids.has(valueKey)) tags.push({ label: 'Risk', color: '#DC2626', bg: '#FEE2E2' });
+    if (top5ids.has(valueKey)) tags.push({ label: 'Top', color: 'var(--blue)', bg: 'var(--blue-bg)' });
+    if (Math.abs(drift) > 5) tags.push({ label: drift > 0 ? 'Drift+' : 'Drift-', color: 'var(--amber)', bg: 'var(--amber-bg)' });
+    if (score >= buyThreshold && score > 0) tags.push({ label: 'Buy', color: 'var(--green)', bg: 'var(--green-bg)' });
+    if (bottom3ids.has(valueKey)) tags.push({ label: 'Risk', color: 'var(--red)', bg: 'var(--red-bg)' });
     return tags;
   }
 
@@ -832,9 +864,9 @@ function renderHoldings() {
       h.fundRegion === 'bond' ? 'กองทุนตราสารหนี้' :
       h.fundRegion === 'mixed' ? 'กองทุนผสม' : 'กองทุน') : esc(h.ticker);
     var merged = h._ids.length > 1;
-    var mergedBadge = merged ? ' <span style="font-size:9px;background:var(--accent-light);color:var(--accent);border-radius:4px;padding:1px 4px;">x'+h._ids.length+'</span>' : '';
+    var mergedBadge = merged ? ' <span style="font-size:9px;background:var(--accent-light);color:var(--accent-ink);border-radius:4px;padding:1px 4px;">x'+h._ids.length+'</span>' : '';
     var lockInfo = taxLockInfo(h.name || h.ticker);
-    var lockBadge = lockInfo ? ' <span style="font-size:9px;background:var(--amber-bg);color:#B45309;border-radius:4px;padding:1px 5px;font-weight:600;">🔒 '+esc(lockInfo.label)+'</span>' : '';
+    var lockBadge = lockInfo ? ' <span style="font-size:9px;background:var(--amber-bg);color:var(--amber);border-radius:4px;padding:1px 5px;font-weight:600;">🔒 '+esc(lockInfo.label)+'</span>' : '';
     var subUnit = h.type === 'crypto' ? 'หน่วย' : h.type === 'fund' ? ('หน่วย' + (h.livePrice ? ' · NAV ฿'+h.livePrice+(h._navDate?' ('+esc(h._navDate)+')':'') : ' · avg ฿'+h.avgPrice)) : 'หุ้น';
     return '<div class="holding">' +
       '<div class="dca-dot" style="'+(h.dca?'':'opacity:0')+'"></div>' +
@@ -851,7 +883,7 @@ function renderHoldings() {
         '<div class="holding-chg '+((h.change||0)>=0?'pos':'neg')+'">'+(((h.change||0)>=0)?'+':'')+((h.change||0).toFixed(2))+'%</div>' +
       '</div>' +
       '<div style="display:flex;flex-direction:column;gap:4px;margin-left:6px;">' +
-        '<button onclick="editHoldingGroup('+gi+')" style="background:none;border:none;color:var(--accent);cursor:pointer;font-size:13px;">✏️</button>' +
+        '<button onclick="editHoldingGroup('+gi+')" style="background:none;border:none;color:var(--accent-ink);cursor:pointer;font-size:13px;">✏️</button>' +
         '<button onclick="deleteHoldingGroup('+gi+')" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:13px;">✕</button>' +
       '</div>' +
     '</div>';
@@ -860,7 +892,7 @@ function renderHoldings() {
   // Show count indicator
   var hidden = groups.length - filtered.length;
   if (hidden > 0) {
-    el.innerHTML += '<div style="text-align:center;padding:8px;font-size:11px;color:var(--accent);cursor:pointer;" onclick="renderAllHoldings()">+ ดูทั้งหมด '+groups.length+' รายการ</div>';
+    el.innerHTML += '<div style="text-align:center;padding:8px;font-size:11px;color:var(--accent-ink);cursor:pointer;" onclick="renderAllHoldings()">+ ดูทั้งหมด '+groups.length+' รายการ</div>';
   }
 }
 
@@ -878,7 +910,7 @@ function renderAllHoldings() {
     var mergedBadge = merged ? ' x'+h._ids.length : '';
     var fundLabel = h.type === 'fund' ? 'กองทุน' : esc(h.ticker);
     var lockInfo = taxLockInfo(h.name || h.ticker);
-    var lockBadge = lockInfo ? ' <span style="font-size:9px;background:var(--amber-bg);color:#B45309;border-radius:4px;padding:1px 5px;font-weight:600;">🔒 '+esc(lockInfo.label)+'</span>' : '';
+    var lockBadge = lockInfo ? ' <span style="font-size:9px;background:var(--amber-bg);color:var(--amber);border-radius:4px;padding:1px 5px;font-weight:600;">🔒 '+esc(lockInfo.label)+'</span>' : '';
     return '<div class="holding">' +
       '<div class="dca-dot" style="'+(h.dca?'':'opacity:0')+'"></div>' +
       '<div class="holding-info">' +
@@ -891,11 +923,11 @@ function renderAllHoldings() {
         '<div class="holding-chg '+((h.change||0)>=0?'pos':'neg')+'">'+(((h.change||0)>=0)?'+':'')+((h.change||0).toFixed(2))+'%</div>' +
       '</div>' +
       '<div style="margin-left:6px;">' +
-        '<button onclick="editHoldingGroup('+gi+')" style="background:none;border:none;color:var(--accent);cursor:pointer;font-size:13px;">✏️</button>' +
+        '<button onclick="editHoldingGroup('+gi+')" style="background:none;border:none;color:var(--accent-ink);cursor:pointer;font-size:13px;">✏️</button>' +
         '<button onclick="deleteHoldingGroup('+gi+')" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:13px;">✕</button>' +
       '</div>' +
     '</div>';
-  }).join('') + '<div style="text-align:center;padding:8px;font-size:11px;color:var(--accent);cursor:pointer;" onclick="renderHoldings()">ย่อกลับ (smart view)</div>';
+  }).join('') + '<div style="text-align:center;padding:8px;font-size:11px;color:var(--accent-ink);cursor:pointer;" onclick="renderHoldings()">ย่อกลับ (smart view)</div>';
 }
 
 async function deleteHoldingGroup(gi) {
@@ -952,7 +984,7 @@ function renderDCA() {
       '<div class="holding-right"><div class="holding-val">฿' + Number(d.amount).toLocaleString() + '</div></div>' +
       '<div style="display:flex;flex-direction:column;gap:4px;margin-left:6px;">' +
         (isDue ? '<button onclick="executeDCA(' + i + ')" title="บันทึกว่าซื้อแล้ว + เลื่อนวันถัดไป" style="background:var(--green-bg);border:none;color:var(--green);cursor:pointer;font-size:11px;border-radius:6px;padding:2px 6px;font-weight:600;">ซื้อ ✓</button>' : '') +
-        '<button onclick="editDCA(' + i + ')" style="background:none;border:none;color:var(--accent);cursor:pointer;font-size:13px;">✏️</button>' +
+        '<button onclick="editDCA(' + i + ')" style="background:none;border:none;color:var(--accent-ink);cursor:pointer;font-size:13px;">✏️</button>' +
         '<button onclick="deleteDCA(' + i + ')" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:13px;">✕</button>' +
       '</div>' +
     '</div>';
@@ -1136,17 +1168,17 @@ function renderBudget() {
     const actLeft = act.income - act.consumption - act.invest; // เหลือในบัญชีจริง
     html = `
     <div class="metric" style="cursor:pointer;" onclick="editIncome()">
-      <div class="metric-label">รายได้ <span style="color:var(--accent);font-size:9px;">✏️ แก้แผน</span></div>
+      <div class="metric-label">รายได้ <span style="color:var(--accent-ink);font-size:9px;">✏️ แก้แผน</span></div>
       <div class="metric-value">${f0(act.income)}</div>
       <div class="metric-sub">แผน ${planInc ? f0(planInc) : '— แตะเพื่อตั้ง'}${vsPlan(act.income, planInc, false)}</div>
     </div>
     <div class="metric"><div class="metric-label">รายจ่าย (จริง)</div><div class="metric-value neg">${f0(act.consumption)}</div><div class="metric-sub">งบ ${f0(planExp)}${vsPlan(act.consumption, planExp, true)}</div></div>
-    <div class="metric" style="cursor:pointer;" onclick="budgetGoBills('cat','invest')"><div class="metric-label">ลงทุน (จริง) <span style="color:var(--accent);">›</span></div><div class="metric-value pos">${f0(act.invest)}</div><div class="metric-sub">แผน DCA ${f0(planDca)}${vsPlan(act.invest, planDca, false)}</div></div>
+    <div class="metric" style="cursor:pointer;" onclick="budgetGoBills('cat','invest')"><div class="metric-label">ลงทุน (จริง) <span style="color:var(--accent-ink);">›</span></div><div class="metric-value pos">${f0(act.invest)}</div><div class="metric-sub">แผน DCA ${f0(planDca)}${vsPlan(act.invest, planDca, false)}</div></div>
     <div class="metric"><div class="metric-label">เหลือในบัญชี</div><div class="metric-value ${actLeft >= 0 ? 'pos' : 'neg'}">${f0(actLeft)}</div><div class="metric-sub">แผน ${f0(planLeft)} · รายได้ − จ่าย − ลงทุน</div></div>`;
   } else {
     html = `
     <div class="metric" style="cursor:pointer;" onclick="editIncome()">
-      <div class="metric-label">รายได้ต่อเดือน <span style="color:var(--accent);font-size:9px;">✏️ แก้ไข</span></div>
+      <div class="metric-label">รายได้ต่อเดือน <span style="color:var(--accent-ink);font-size:9px;">✏️ แก้ไข</span></div>
       <div class="metric-value" id="incomeDisplay">${planInc ? f0(planInc) : 'กรอกรายได้'}</div>
       <div class="metric-sub">แผน · หลังหักภาษี</div>
     </div>
@@ -1205,7 +1237,7 @@ function renderBudgetCategories(act) {
       const c = catOf(k);
       html += `<div class="bill-tap" onclick="budgetGoBills('cat',${esc(JSON.stringify(k))})" style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;">
         <span>${c.icon} ${esc(c.label)} <span style="color:var(--text3);">›</span></span>
-        <span><strong>${f0(spent[k])}</strong> <button class="action" style="font-size:10.5px;color:var(--accent);background:none;border:none;cursor:pointer;" onclick="event.stopPropagation();budgetOpenExpense(null,${esc(JSON.stringify(k))})">+ ตั้งงบ</button></span></div>`;
+        <span><strong>${f0(spent[k])}</strong> <button class="action" style="font-size:10.5px;color:var(--accent-ink);background:none;border:none;cursor:pointer;" onclick="event.stopPropagation();budgetOpenExpense(null,${esc(JSON.stringify(k))})">+ ตั้งงบ</button></span></div>`;
     });
   }
   if (state.budgetExpenses.some(e => !e.billCat)) html += '<div style="font-size:10.5px;color:var(--text3);margin-top:8px;"><span style="color:var(--amber);">•</span> = จับคู่หมวดให้อัตโนมัติจากชื่อเดิม แตะเพื่อตรวจ/เปลี่ยนหมวด</div>';
