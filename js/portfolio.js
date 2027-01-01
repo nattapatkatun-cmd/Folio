@@ -1624,6 +1624,7 @@ async function deleteTrade(id) {
 
 // --- Render Trades ---
 function renderTrades() {
+  if (typeof taxPaint === 'function') taxPaint(); // ข้อเสนอ RMF/Thai ESG มาจากประวัติซื้อขาย (js/tax.js)
   const tbody = document.getElementById('tradeLog');
   if (!state.trades.length) {
     tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text3);font-size:12px;">ยังไม่มีธุรกรรม -- กด + บันทึกธุรกรรม เพื่อเริ่มต้น</td></tr>';

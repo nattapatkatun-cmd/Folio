@@ -791,7 +791,7 @@ body:has(.modal-overlay.open) .bill-fab { display: none !important; } /* ซ่�
 #pvBtn { min-width: 34px; min-height: 28px; font-size: 13px; position: relative; }
 #pvBtn::after { content: ''; position: absolute; inset: -8px -5px; } /* พื้นที่แตะ 44px */
 .pv-hide main.page input[type="number"]:not(:focus), .pv-hide main.page input[inputmode="decimal"]:not(:focus),
-.pv-hide :is(#cf-spend, #cf-amount, #nw-value, #nw-gold-baht, #nw-gold-price):not(:focus) { -webkit-text-security: disc; }
+.pv-hide :is(#cf-spend, #cf-amount, #tax-income, #tax-withheld, #tax-sso, #tax-pvd, #tax-gpf, #tax-amount, #nw-value, #nw-gold-baht, #nw-gold-price):not(:focus) { -webkit-text-security: disc; }
 
 /* ─── Soft Rose Fintech Polish + Fold 8 Adaptive ─── */
 .hero-val, .metric-value, .bh-big, .bill-amt, .rw-big, .sg-mval, .sg-d-price, table td, table th {
@@ -938,3 +938,10 @@ button.nw-row { cursor: pointer; }
 .cf-check input { width: 20px; height: 20px; }
 .cf-cats { display: flex; flex-wrap: wrap; gap: 6px; }
 .cf-cats .bill-chip { min-height: 44px; }
+
+/* ─── ลดหย่อนภาษี (js/tax.js) ─── */
+#tax-kinds summary { cursor: pointer; list-style: none; }
+#tax-kinds summary::-webkit-details-marker { display: none; }
+.tax-sub { padding-left: 34px; }
+.tax-line { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 12.5px; color: var(--text2); border-bottom: 0.5px solid var(--border); }
+.tax-b { font-weight: 600; color: var(--text); }

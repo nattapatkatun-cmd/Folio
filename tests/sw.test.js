@@ -66,9 +66,9 @@ test('CSS ของ Google Fonts: ออนไลน์ดึงใหม่แ�
 });
 test('activate: ลบแคชเก่า แต่เก็บแคช SDK (folio-cdn) และไฟล์ที่แชร์เข้ามา (folio-share)', async () => {
   const w = load();
-  for (const n of ['folio-v11', 'folio-v12', 'folio-v13', 'folio-v14', 'folio-v15', 'folio-v16', 'folio-v17', 'folio-v18', 'folio-v19', 'folio-v20', 'folio-v21', 'folio-v22', 'folio-v23', 'folio-v24', 'folio-v25', 'folio-v26', 'folio-v27', 'folio-v28', 'folio-cdn', 'folio-share', 'other']) w.mkCache(n);
+  for (const n of ['folio-v11', 'folio-v12', 'folio-v13', 'folio-v14', 'folio-v15', 'folio-v16', 'folio-v17', 'folio-v18', 'folio-v19', 'folio-v20', 'folio-v21', 'folio-v22', 'folio-v23', 'folio-v24', 'folio-v25', 'folio-v26', 'folio-v27', 'folio-v28', 'folio-v29', 'folio-cdn', 'folio-share', 'other']) w.mkCache(n);
   const e = { waitUntil(p) { this.p = p; } }; w.handlers.activate(e); await e.p;
-  assert.deepEqual([...w.stores.keys()].sort(), ['folio-cdn', 'folio-share', 'folio-v28']);
+  assert.deepEqual([...w.stores.keys()].sort(), ['folio-cdn', 'folio-share', 'folio-v29']);
 });
 test('หน้าแอป (navigate) ออฟไลน์ → ใช้ shell ที่แคชไว้ รวมถึง URL ที่มี query (?share-target=1)', async () => {
   const w = load();

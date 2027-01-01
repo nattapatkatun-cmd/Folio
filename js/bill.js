@@ -125,6 +125,7 @@ function billAlertGo(page, tab) {
 // การ์ดกระแสเงินสดเดือนนี้บนหน้าภาพรวม — ตัวเลขชุดเดียวกับหัวหน้าบิลและแท็บงบ
 function renderOvCash() {
   if (typeof cfPaint === 'function') cfPaint();
+  if (typeof taxPaint === 'function') taxPaint();
   const el = document.getElementById('ovCash');
   if (!el) return;
   const t = billMonthTotals(todayISO().slice(0, 7));

@@ -1486,6 +1486,55 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     } catch (e) { failed++; console.log('FAIL แอปเฟส 7 ' + width, (e.stack || e.message).split('\n').slice(0, 12).join(' ')); }
     errors.push(...s.errors); await s.b.close();
   }));
+  // ───────── แอปเฟส 8: ลดหย่อนภาษี (window.FB ของจริง + Firebase จำลอง) ─────────
+  await Promise.all([[360, 800], [680, 760]].map(async ([width, height]) => {
+    const base = 'users/nattapat/', now = new Date(), ad = now.getFullYear() - (now.getMonth() < 3 || (now.getMonth() === 3 && now.getDate() <= 8) ? 1 : 0), day = ad + '-03-05', Y = ad + 543;
+    const trade = (asset, totalThb, type) => ({ type: type || 'BUY', asset, price: 10, qty: totalThb / 10, currency: 'THB', totalThb, dateISO: day, dateStr: '5 มี.ค.', broker: '' });
+    const s = await lib.open({ width, height }, '', { fake: {
+      [base + 'trades/r1']: trade('K-GTECHRMF', 30000), [base + 'trades/r2']: trade('K-GTECHRMF', 20000), [base + 'trades/e1']: trade('KTHAIESG', 40000), [base + 'trades/v1']: trade('VOO', 999),
+      [base + 'transactions/b1']: { date: day, type: 'expense', category: 'insurance', merchant: '<img src=x onerror=alert(1)>', payMethod: 'transfer', card: '', amount: 24000, amountThb: 24000, currency: 'THB' },
+      [base + 'transactions/b2']: { date: day, type: 'expense', category: 'donation', merchant: 'วัด', payMethod: 'transfer', card: '', amount: 1000, amountThb: 1000, currency: 'THB' }
+    } }), p = s.p;
+    const text = q => p.innerText(q), docs = k => p.evaluate(k => Object.fromEntries(Object.entries(window.__fs.docs).filter(([x]) => x.includes('/' + k + '/')).map(([x, v]) => [x.split('/').pop(), v])), k);
+    const row = (q, t) => p.locator(q + ' .nw-row', { hasText: t }), ok = () => p.click('#tax-item-modal .btn-primary'), opened = q => p.locator(q + '.open').count();
+    const fits = q => p.evaluate(q => { const e = document.querySelector(q + ' .modal'); return e.scrollWidth <= e.clientWidth && document.documentElement.scrollWidth <= innerWidth; }, q);
+    const small = q => p.evaluate(q => [...document.querySelectorAll(q + ' button, ' + q + ' summary')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.textContent), q);
+    try {
+      assert.match(await text('#ovTax'), new RegExp('ปี ' + Y + '[\\s\\S]*มี 4 เรื่อง[\\s\\S]*ใส่รายได้')); assert.deepEqual(await docs('tax_items'), {}, 'ห้ามนับเองก่อนยืนยัน');
+      await p.click('#ovTax'); await p.click('text=+ ใส่รายได้'); await p.click('#tax-year-modal .btn-primary'); assert.equal(await opened('#tax-year-modal'), 1, 'ไม่ใส่รายได้ต้องบันทึกไม่ได้');
+      await p.fill('#tax-income', '1000000'); await p.fill('#tax-withheld', '90000'); await p.fill('#tax-sso', '10500'); await p.fill('#tax-pvd', '50000'); await p.fill('#tax-parent', '5'); await p.click('#tax-year-modal .btn-primary'); assert.equal(await opened('#tax-year-modal'), 1);
+      await p.fill('#tax-parent', '1'); assert.ok(await fits('#tax-year-modal')); await p.click('#tax-year-modal .btn-primary'); assert.equal(await opened('#tax-year-modal'), 0);
+      const yd = (await docs('tax_years'))[Y]; assert.deepEqual([yd.year, yd.income, yd.withheld, yd.parent, yd.spouse], [Y, 1000000, 90000, 1, false]);
+      // 1,000,000 − 40,000 − 100,000 − (90,000 + 10,500 + 10,000) = 749,500 → ภาษี 64,925
+      assert.match(await text('#tax-top'), /ได้คืนประมาณ[\s\S]*฿25,075[\s\S]*฿64,925[\s\S]*฿749,500/);
+      // กองเดียวกันยืนยันทีเดียว ได้เอกสารละรายการซื้อ
+      await row('#tax-sug', 'K-GTECHRMF').click(); assert.deepEqual([await p.inputValue('#tax-kind'), await p.inputValue('#tax-amount'), await p.isDisabled('#tax-amount')], ['rmf', '50000', true]); await ok();
+      assert.deepEqual(Object.keys(await docs('tax_items')).sort(), ['trade_r1', 'trade_r2']); assert.match(await text('#tax-kinds'), /RMF[\s\S]*฿50,000/); assert.equal(await row('#tax-sug', 'K-GTECHRMF').count(), 0);
+      assert.match(await text('#tax-top'), /฿57,425/); // 699,500 → 27,500 + 199,500 × 15%
+      // บิลต้องเลือกสิทธิเอง และแก้ยอดได้โดยไม่แตะบิล
+      await row('#tax-sug', '<img').click(); await ok(); assert.equal(await opened('#tax-item-modal'), 1, 'ไม่เลือกสิทธิต้องบันทึกไม่ได้'); assert.ok(await fits('#tax-item-modal'));
+      await p.selectOption('#tax-kind', 'life'); await p.fill('#tax-amount', '20000'); await ok(); assert.equal((await docs('tax_items')).bill_b1.amount, 20000); assert.equal((await docs('transactions')).b1.amountThb, 24000); assert.equal(await p.locator('#tax-modal img').count(), 0);
+      // ไม่ใช้ แล้วนำกลับได้
+      await row('#tax-sug', 'วัด').click(); await p.click('#tax-skip-btn'); assert.equal(await row('#tax-sug', 'วัด').count(), 0); await p.click('#tax-skip summary'); await row('#tax-skip', 'วัด').click(); assert.equal(await row('#tax-sug', 'วัด').count(), 1);
+      // เพิ่มเอง แก้ ลบ
+      await p.locator('#tax-modal .nw-head .bill-chip', { hasText: 'เพิ่ม' }).click(); await p.selectOption('#tax-kind', 'home'); await p.fill('#tax-amount', '120000'); await ok(); assert.match(await text('#tax-kinds'), /เกินสิทธิ ใช้ได้ ฿100,000/);
+      await p.locator('#tax-kinds details[data-k=home] summary').click(); await p.locator('#tax-kinds details[data-k=home] .tax-sub').click(); assert.equal(await p.inputValue('#tax-amount'), '120000');
+      await p.fill('#tax-amount', '80000'); await ok(); assert.match(await text('#tax-kinds'), /เหลือ ฿20,000|ไม่ได้ใช้ ฿20,000/);
+      assert.ok(await p.locator('#tax-kinds details[data-k=home]').evaluate(d => d.open), 'วาดใหม่แล้วต้องยังเปิดอยู่');
+      if (process.env.SHOT) { await p.screenshot({ path: process.env.SHOT + '/tax-' + width + '.png' }); await p.evaluate(() => document.querySelector('#tax-modal .modal').scrollTo(0, 560)); await p.screenshot({ path: process.env.SHOT + '/tax2-' + width + '.png' }); }
+      await p.locator('#tax-kinds details[data-k=home] .tax-sub').click(); p.once('dialog', d => d.accept()); await p.click('#tax-del'); await p.waitForTimeout(50); assert.equal(await p.locator('#tax-kinds details[data-k=home]').count(), 0);
+      // ลบรายการซื้อต้นทาง = ไม่นับและเตือน
+      await p.evaluate(() => FB.del('trades', 'r1')); await p.waitForTimeout(50); assert.match(await text('#tax-top'), /ต้นทางของ 1 รายการ/); assert.match(await text('#tax-kinds'), /RMF[\s\S]*฿20,000/);
+      // ไม่ล้นจอ ปุ่มแตะง่าย ซ่อนยอดไม่หลุด
+      assert.ok(await fits('#tax-modal')); for (const q of ['#tax-modal', '#tax-item-modal', '#tax-year-modal']) assert.deepEqual(await small(q), []);
+      await p.evaluate(() => pvToggle()); await p.waitForTimeout(80); for (const q of ['#ovTax', '#tax-top', '#tax-sug', '#tax-info', '#tax-kinds']) assert.ok(!/฿\s?\d/.test(await text(q)), 'ยอดหลุดใน ' + q);
+      assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#tax-income')).webkitTextSecurity), 'disc'); await p.evaluate(() => pvToggle());
+      // ปีภาษีแยกกัน
+      const ys = await p.locator('#tax-years button').count(); if (ys > 1) { await p.locator('#tax-years button:not(.active)').click(); assert.match(await text('#tax-top'), /ใส่รายได้ทั้งปีก่อน/); assert.match(await text('#tax-info'), /ยังไม่ใส่/); }
+      assert.deepEqual(s.errors, []); passed++; console.log('PASS แอปเฟส 8: ลดหย่อนภาษี ' + width + 'px');
+    } catch (e) { failed++; console.log('FAIL แอปเฟส 8 ' + width, (e.stack || e.message).split('\n').slice(0, 12).join(' ')); }
+    errors.push(...s.errors); await s.b.close();
+  }));
   if (errors.length) { failed++; console.log('FAIL: มี JS error ' + errors.length + ' รายการ'); }
   console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL ${passed} PASSED`);
   process.exit(failed ? 1 : 0);

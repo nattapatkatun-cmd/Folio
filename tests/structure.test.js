@@ -16,8 +16,8 @@ test('index.html: ไม่มี <script>/<style> แบบฝังเหล�
   assert.deepEqual(inline.map(a => a.trim()), ['type="module"']);
   assert.ok(!/<style\b/.test(html), 'CSS ต้องอยู่ใน css/app.css');
 });
-test('ลำดับโหลด: privacy (ใน head) → bill-core → portfolio → (Chart.js) → advisor → rewards → bill → signals → ai → backup → networth → cashflow', () => {
-  assert.deepEqual(localSrc, ['js/privacy.js', 'js/bill-core.js', 'js/portfolio.js', 'js/advisor.js', 'js/rewards.js', 'js/bill.js', 'js/signals.js', 'js/ai.js', 'js/backup.js', 'js/networth.js', 'js/cashflow.js']);
+test('ลำดับโหลด: privacy (ใน head) → bill-core → portfolio → (Chart.js) → advisor → rewards → bill → signals → ai → backup → networth → cashflow → tax', () => {
+  assert.deepEqual(localSrc, ['js/privacy.js', 'js/bill-core.js', 'js/portfolio.js', 'js/advisor.js', 'js/rewards.js', 'js/bill.js', 'js/signals.js', 'js/ai.js', 'js/backup.js', 'js/networth.js', 'js/cashflow.js', 'js/tax.js']);
   const idx = s => html.indexOf(s);
   assert.ok(html.includes('<script src="js/privacy.js"></script>') && idx('js/privacy.js') < idx('<body>'), 'หน้าล็อกต้องขึ้นก่อนวาดข้อมูล');
   assert.ok(idx('js/portfolio.js') < idx('Chart.js/4.4.1') && idx('Chart.js/4.4.1') < idx('js/advisor.js'), 'Chart.js ต้องอยู่ระหว่าง portfolio และ advisor เหมือนเดิม');
