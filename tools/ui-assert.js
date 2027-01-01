@@ -1410,6 +1410,55 @@ test('toast ที่ซ่อนอยู่ไม่โผล่เป็น�
     } catch (e) { failed++; console.log('FAIL แอปเฟส 6 ' + width, (e.stack || e.message).split('\n').slice(0, 9).join(' ')); }
     errors.push(...s.errors); await s.b.close();
   }));
+  // ───────── แอปเฟส 7: Cashflow และเงินสำรองฉุกเฉิน (window.FB ของจริง + Firebase จำลอง) ─────────
+  await Promise.all([[360, 800], [680, 760]].map(async ([width, height]) => {
+    const base = 'users/nattapat/', iso = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const last = (() => { const d = new Date(); d.setDate(0); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-05'; })();
+    const s = await lib.open({ width, height }, '', { fake: {
+      [base + 'settings/bill']: { cards: ['UOB PRVI Miles'] }, [base + 'settings/budget']: { income: 50000 }, [base + 'settings/cashflow']: { target: 3 },
+      [base + 'transactions/t1']: { date: last, type: 'expense', category: 'food', payMethod: 'transfer', card: '', amount: 9000, amountThb: 9000, currency: 'THB' },
+      [base + 'transactions/t2']: { date: last, type: 'expense', category: 'shopping', payMethod: 'transfer', card: '', amount: 3000, amountThb: 3000, currency: 'THB' },
+      [base + 'transactions/t3']: { date: iso(0), type: 'expense', category: 'food', payMethod: 'card', card: 'UOB PRVI Miles', amount: 1200, amountThb: 1200, currency: 'THB' },
+      [base + 'dca/d1']: { ticker: 'VOO', amount: 2000, freq: 'รายสัปดาห์', nextISO: iso(-10), anchorDay: 1 }
+    } }), p = s.p;
+    const text = q => p.innerText(q), docs = k => p.evaluate(k => Object.entries(window.__fs.docs).filter(([x]) => x.includes(k)).map(([, v]) => v), k);
+    const save = () => p.click('#cf-item-modal .btn-primary'), opened = q => p.locator(q + '.open').count();
+    try {
+      assert.match(await text('#ovCf'), /ใส่ยอดเงินสดหรือออมทรัพย์ก่อน/); assert.ok(!/ติดลบ/.test(await text('#alertBar')), 'ข้อมูลยังไม่ครบ ห้ามเตือนติดลบ');
+      const a = await rect(p, '#ovNw'), n = await rect(p, '#ovCf'); assert.ok(n.y >= a.b && Math.abs(n.x - a.x) < 2);
+      // ใส่ยอดเงินจากหน้านี้ได้ ฟอร์มต้องอยู่บนสุด
+      await p.click('#ovCf'); await p.click('text=+ ใส่ยอดเงิน'); await p.fill('#nw-value', '40000'); await p.click('#nw-item-modal .btn-primary');
+      assert.match(await text('#cf-top'), /เริ่มจาก ฿40,000[\s\S]*ยังไม่มีรายรับ/);
+      assert.match(await text('#cf-fund'), /3\.2 เดือน[\s\S]*ถึงเป้า 3 เดือน \(฿36,000\)[\s\S]*฿40,000 − หนี้บัตร ฿1,200 = ฿38,800 · ใช้เดือนละ ฿12,000[\s\S]*฿9,000 อยู่ได้ 4\.3 เดือน/);
+      // DCA รายสัปดาห์ที่เลยกำหนดนับครั้งเดียว แล้วต่อรอบ +4 วัน
+      assert.deepEqual(await p.evaluate(() => cfNow().events.filter(e => e.kind === 'dca').slice(0, 3).map(e => nwDays(todayISO(), e.date))), [0, 4, 11]);
+      // รายการแรก = เงินเดือน เติมรายได้ที่ตั้งไว้ให้
+      await p.click('#cf-modal .nw-head .bill-chip'); assert.deepEqual([await p.inputValue('#cf-type'), await p.inputValue('#cf-amount'), await p.inputValue('#cf-repeat')], ['in', '50000', 'monthly']);
+      await save(); assert.equal(await opened('#cf-item-modal'), 1, 'ไม่ใส่วันที่ต้องบันทึกไม่ได้'); await p.fill('#cf-date', iso(-5)); await save(); assert.equal(await opened('#cf-item-modal'), 0);
+      assert.ok(!/ยังไม่มีรายรับ/.test(await text('#cf-top')));
+      await p.click('#cf-modal .nw-head .bill-chip'); assert.deepEqual([await p.inputValue('#cf-type'), await p.inputValue('#cf-repeat')], ['out', 'once']);
+      await p.fill('#cf-name', '<img src=x onerror=alert(1)>'); await p.fill('#cf-amount', '90000'); await p.fill('#cf-date', iso(0)); await save(); assert.equal(await opened('#cf-item-modal'), 1, 'ครั้งเดียวต้องเป็นวันหน้า');
+      await p.fill('#cf-date', iso(6)); await save(); assert.ok((await text('#cf-items')).includes('<img src=x')); assert.equal(await p.locator('#cf-modal img').count(), 0);
+      assert.match(await text('#cf-top'), /เริ่มติดลบ/); await p.evaluate(() => closeModal('cf-modal'));
+      const al = p.locator('#alertBar .alert-item[data-key^="cash:"]'); assert.match(await al.innerText(), /เงินอาจติดลบ วันที่/); await al.locator('.al-txt').click(); assert.equal(await opened('#cf-modal'), 1);
+      // ตั้งค่า: เขียนเฉพาะช่องที่เปลี่ยน
+      await p.click('#cf-set summary'); assert.equal(await p.inputValue('#cf-target'), '3'); await p.fill('#cf-spend', '6000'); await p.press('#cf-spend', 'Tab');
+      await p.fill('#cf-target', '0'); await p.press('#cf-target', 'Tab'); assert.equal(await p.inputValue('#cf-target'), '3');
+      await p.check('#cf-fixed'); await p.locator('#cf-cats .bill-chip', { hasText: 'ช้อปปิ้ง' }).click();
+      const cfg = (await docs('settings/cashflow'))[0]; assert.deepEqual([cfg.target, cfg.spend, cfg.fixed, cfg.essential.includes('shopping'), cfg.essential.includes('food')], [3, 6000, true, true, true]);
+      assert.match(await text('#cf-fund'), /ใช้เดือนละ ฿6,000/);
+      // ไม่ล้นจอ ปุ่มแตะง่าย ซ่อนยอดไม่หลุด
+      assert.ok(await p.evaluate(() => { const e = document.querySelector('#cf-modal .modal'); return e.scrollWidth <= e.clientWidth && document.documentElement.scrollWidth <= innerWidth; }));
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#cf-modal button, #cf-modal summary')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.textContent)), []);
+      await p.evaluate(() => pvToggle()); await p.waitForTimeout(80); for (const q of ['#ovCf', '#cf-top', '#cf-fund', '#cf-items', '#cf-events', '#alertBar']) assert.ok(!/฿\s?\d/.test(await text(q)), 'ยอดหลุดใน ' + q);
+      await p.evaluate(() => pvToggle());
+      // แก้แล้วลบ เตือนต้องหาย
+      await p.locator('#cf-items .nw-row', { hasText: '<img' }).click(); assert.equal(await p.inputValue('#cf-amount'), '90000'); p.once('dialog', d => d.accept()); await p.click('#cf-del'); await p.waitForTimeout(50);
+      assert.equal((await docs('cashflow_items')).length, 1); assert.equal(await al.count(), 0);
+      assert.deepEqual(s.errors, []); passed++; console.log('PASS แอปเฟส 7: Cashflow ' + width + 'px');
+    } catch (e) { failed++; console.log('FAIL แอปเฟส 7 ' + width, (e.stack || e.message).split('\n').slice(0, 12).join(' ')); }
+    errors.push(...s.errors); await s.b.close();
+  }));
   if (errors.length) { failed++; console.log('FAIL: มี JS error ' + errors.length + ' รายการ'); }
   console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL ${passed} PASSED`);
   process.exit(failed ? 1 : 0);
