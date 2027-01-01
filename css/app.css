@@ -907,3 +907,23 @@ body:has(.modal-overlay.open) .bill-fab { display: none !important; } /* ซ่�
 #sgFundRanges { flex: 1; } #page-overview .sg-rng { flex: 1; min-width: 0; padding-left: 0; padding-right: 0; }
 #page-overview .sg-howto summary { min-height: 44px; }
 @media (min-width: 640px) and (max-width: 1023px) { .topbar .nav { padding: 2px; } .topbar .nav .nav-btn { min-height: 44px; } }
+
+/* ─── ความมั่งคั่งสุทธิ (js/networth.js) ─── */
+.nw-modal { width: 520px; }
+.nw-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.nw-top h3 { margin: 0; }
+.nw-x { background: none; border: none; color: var(--text2); font-size: 16px; width: 44px; height: 44px; margin: -10px -12px -10px 0; cursor: pointer; }
+.nw-chart { position: relative; height: 190px; margin-bottom: 12px; }
+.nw-net { display: flex; align-items: baseline; justify-content: space-between; font-size: 24px; font-weight: 600; }
+.nw-net small { font-size: 12px; font-weight: 500; color: var(--text2); }
+.nw-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; font-size: 12px; color: var(--text2); }
+.nw-head .bill-chip { min-height: 44px; padding: 3px 14px; }
+.nw-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 0; text-align: left; font-family: var(--font); color: var(--text); background: none; border: none; border-bottom: 0.5px solid var(--border); }
+button.nw-row { cursor: pointer; }
+.nw-ic { flex: none; width: 24px; text-align: center; font-size: 16px; }
+.nw-main { flex: 1; min-width: 0; }
+.nw-main b { display: block; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.nw-main small { display: block; font-size: 11px; color: var(--text3); line-height: 1.5; }
+.nw-main em { font-style: normal; color: var(--amber); }
+.nw-row strong { flex: none; font-size: 13.5px; font-weight: 600; }
+.nw-del { flex: none; min-height: 44px; }

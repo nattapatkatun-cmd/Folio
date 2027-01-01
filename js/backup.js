@@ -5,7 +5,7 @@
 const BK_VERSION = 1;
 // ลำดับนี้คือลำดับที่เขียนตอนกู้คืน: transactions มาก่อน subscriptions เพื่อให้ตัวสร้างรายการ Subscription เห็นรายการเดิมและไม่สร้างซ้ำ
 const BK_COLS = { holdings: 'หลักทรัพย์ในพอร์ต', trades: 'ประวัติซื้อขาย', dca: 'แผน DCA', portfolioSnapshots: 'มูลค่าพอร์ตรายวัน',
-  transactions: 'บิล/รายการ', budget_expenses: 'งบรายจ่าย', budget_savings: 'เป้าออม', signals: 'Watchlist', settings: 'ตั้งค่า (บัตร, รายได้, ความเสี่ยง)', subscriptions: 'Subscription' };
+  transactions: 'บิล/รายการ', budget_expenses: 'งบรายจ่าย', budget_savings: 'เป้าออม', signals: 'Watchlist', networth_items: 'สินทรัพย์และหนี้ที่กรอกเอง', networth_months: 'ความมั่งคั่งรายเดือน', settings: 'ตั้งค่า (บัตร, รายได้, ความเสี่ยง)', subscriptions: 'Subscription' };
 // settings/urls มีรหัสของ Sheet และเป็นตัวกำหนดว่ารหัสถูกส่งไปที่ไหน → ไม่ส่งออก และไม่รับจากไฟล์
 // settings/due คำนวณใหม่ทุกครั้งที่เปิดแอป (billDuePush)
 const bkSkip = (col, id) => col === 'settings' && (id === 'urls' || id === 'due');
